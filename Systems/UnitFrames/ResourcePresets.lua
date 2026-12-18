@@ -232,6 +232,25 @@ local classResources = {
     STORMBRINGER = {{id="stormbringer_static", label="Static", displayType="bar", maxValue=100, auraID=803102, filter="HARMFUL", useCount=true, color={r=.5,g=.78,b=1}}},
     RANGER = {{id="ranger_advantage", label="Advantage", displayType="pips", maxValue=5, auraID=804329, filter="HARMFUL_OR_HELPFUL", useCount=true, color={r=.22,g=.68,b=.32}}},
 }
+
+-- XPerl hid the same three artwork families for every supported class, so
+-- those names are candidates, not proof of a per-class mapping. Multicast is
+-- listed for discovery only: it can contain interactive class controls.
+local xperlArtworkCandidates={"CoAResourceSegmentBar","CoAResourceBar","CoAResourceOrb","CoAMultiCastActionBarFrame"}
+local knownArtwork={
+    TEMPLAR={frame="CoAResourceSegmentBar",resource="templar_oath_chain",source="observed"},
+    REAPER={frame="CoAResourceSegmentBar",resource="reaper_souls",source="observed"},
+    SUNCLERIC={frame="CoAResourceOrb",resource="suncleric_solar",source="user frame inspection"},
+}
+local customClasses={"BARBARIAN","WITCHDOCTOR","DEMONHUNTER","WITCHHUNTER","STORMBRINGER","FLESHWARDEN","GUARDIAN","MONK","SONOFARUGAL","RANGER","CHRONOMANCER","NECROMANCER","PYROMANCER","CULTIST","STARCALLER","SUNCLERIC","TINKER","PROPHET","REAPER","TEMPLAR","WILDWALKER","SPIRITMAGE","RUNEMASTER"}
+local classArtwork={}
+for _,token in ipairs(customClasses) do
+    classArtwork[token]={candidates=xperlArtworkCandidates,match=knownArtwork[token],preserveInteractive={"CoAMultiCastActionBarFrame"}}
+end
+function Presets:GetClassArtworkInfo(classToken)
+    local info=classArtwork[tostring(classToken or ""):upper()]
+    return info and deepCopy(info) or nil
+end
 function Presets:GetClassSuggestions(classToken)
     local results = deepCopy(classResources[tostring(classToken or ""):upper()] or {})
     for _, definition in ipairs(results) do

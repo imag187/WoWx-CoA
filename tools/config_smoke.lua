@@ -3,6 +3,9 @@ local methods={}
 function methods:CreateFontString() return CreateFrame("FontString", nil, self) end
 function methods:CreateTexture() return CreateFrame("Texture", nil, self) end
 function methods:SetScript(k,v) self.scripts[k]=v end
+function methods:SetPoint(...) self.point={...} end
+function methods:SetWidth(v) self.width=v end
+function methods:SetHeight(v) self.height=v end
 function methods:SetText(v) self.value=v end
 function methods:GetText() return self.value or "" end
 function methods:GetParent() return self.parent end
@@ -42,6 +45,14 @@ end
 dofile("Systems/UI/SettingsUI.lua")
 local ui=GamePadX.SettingsUI
 ui:CreateFrame()
+local actionKeys={'toggleMode','lockBar','buttonEdit','resetBar','toggleProgress','layoutProfiles','spellbook','focusBar','menuNav','init','recal','reload','toggleMinimap'}
+for i,key in ipairs(actionKeys) do
+ local button=ui.frame.buttons[key]
+ assert(button and button.width==154 and button.height==30)
+ assert(button.point[4]==14+((i-1)%3)*164 and button.point[5]==-42-math.floor((i-1)/3)*40)
+end
+assert(ui.frame.barOptions.toggleProgress==ui.frame.buttons.toggleProgress)
+print('General actions use one aligned grid: PASS')
 local scroll = ui.frame.classesScroll
 local scrollOffset = 0
 function scroll:GetVerticalScroll() return scrollOffset end
@@ -223,3 +234,28 @@ assert(#menuItems==2 and menuItems[2].text=="Couch")
 menuItems[2].func()
 assert(ui.frame.profileNameBox:GetText()=="Couch")
 print("Saved layout selector lists and chooses profiles: PASS")
+
+local choice='client'
+GamePadX.UnitFrames={IsEnabled=function() return true end,HasSunClericSolarResource=function() return true end,
+ GetResourceDisplayMode=function() return choice end,SetResourceDisplayMode=function(_,token,mode) assert(token=='SUNCLERIC'); choice=mode end}
+function GamePadX:GetActiveClassProfile() return {classToken='SUNCLERIC'} end
+function GamePadX:GetActiveClassProfileId() return 'SUNCLERIC' end
+function ui:GetSelectedClassProfileId() return 'SUNCLERIC' end
+function ui:GetDetectedResourceClass() return 'SUNCLERIC' end
+ui.frame.classesPanel=false
+ui:RefreshClassesPanel()
+assert(ui.frame.resourceDisplayButton:IsShown() and ui.frame.resourceDisplayButton.value=='Display: Client')
+ui.frame.resourceDisplayButton.scripts.OnClick()
+assert(choice=='wowx' and ui.frame.resourceDisplayButton.value=='Display: WoWX')
+print('Sun Cleric display choice appears and switches modes: PASS')
+local badgeConfig={levelPosition='left'}
+function GamePadX.UnitFrames:GetConfig() return badgeConfig end
+function GamePadX.UnitFrames:RefreshBadges() end
+function ui:Refresh() end
+ui.frame.unitLevelPosition.scripts.OnClick()
+assert(badgeConfig.playerLevelPosition=='center' and badgeConfig.targetLevelPosition==nil)
+ui.frame.unitTargetLevelPosition.scripts.OnClick()
+assert(badgeConfig.targetLevelPosition=='center' and badgeConfig.playerLevelPosition=='center')
+ui.frame.unitTargetLevelPosition.scripts.OnClick()
+assert(badgeConfig.targetLevelPosition=='right' and badgeConfig.playerLevelPosition=='center')
+print('Player and target level positions change independently and preserve legacy defaults: PASS')

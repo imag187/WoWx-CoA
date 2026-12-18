@@ -41,6 +41,10 @@ def main():
         for item in root.rglob('*'):
             if item.is_file() and not item.is_symlink() and not (set(item.relative_to(source).parts) & SKIP_PARTS):
                 if item.suffix.lower() in ASSET_EXTENSIONS | CODE_EXTENSIONS: paths.add(item)
+                elif item.name.upper() == 'ATTRIBUTION.TXT': paths.add(item)
+    notices = source / 'THIRD_PARTY_LICENSES'
+    if notices.is_dir():
+        paths.update(item for item in notices.rglob('*') if item.is_file() and not item.is_symlink())
     output = args.output.resolve(); output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for item in sorted(paths, key=lambda p: p.relative_to(source).as_posix().lower()):

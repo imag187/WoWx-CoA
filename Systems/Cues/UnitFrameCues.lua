@@ -20,16 +20,12 @@ function Cues:GetPlayerDispelTypes()
         return self.dispelTypes
     end
 
-    local _, classTag = UnitClass("player")
-    local entries = GPX.dispelClassSpells and GPX.dispelClassSpells[classTag] or {}
     local dispelTypes = {}
-
-    for _, entry in ipairs(entries) do
-        local spellName = GetSpellInfo(entry.spellID)
-        if spellName then
-            for debuffType in pairs(entry.types) do
-                dispelTypes[debuffType] = true
-            end
+    local prompt=GPX.DispelPrompt
+    local spells=prompt and prompt.GetPlayerDispelSpells and prompt:GetPlayerDispelSpells() or {}
+    for _, spell in ipairs(spells) do
+        for debuffType in pairs(spell.types) do
+            dispelTypes[debuffType] = true
         end
     end
 
@@ -167,6 +163,7 @@ eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:SetScript("OnEvent", function(self, event, unit)
     if event == "SPELLS_CHANGED" then
         Cues.dispelTypes = nil
+        if GPX.DispelPrompt then GPX.DispelPrompt.spells = nil end
     end
 
     if event == "UNIT_AURA" and unit then

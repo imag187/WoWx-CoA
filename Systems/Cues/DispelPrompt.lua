@@ -8,6 +8,7 @@ GPX.DispelPrompt = Prompt
 local classSpells = {
     PALADIN = {
         { spellID = 4987, types = { Magic = true, Disease = true, Poison = true } },
+        { spellID = 1152, types = { Disease = true, Poison = true } },
     },
     PRIEST = {
         { spellID = 527, types = { Magic = true } },
@@ -17,16 +18,40 @@ local classSpells = {
     DRUID = {
         { spellID = 2782, types = { Curse = true } },
         { spellID = 2893, types = { Poison = true } },
+        { spellID = 8946, types = { Poison = true } },
     },
     MAGE = {
         { spellID = 475, types = { Curse = true } },
     },
     SHAMAN = {
         { spellID = 51886, types = { Curse = true } },
+        { spellID = 526, types = { Poison = true, Disease = true } },
     },
 }
 
 GPX.dispelClassSpells = classSpells
+
+-- GetSpellInfo resolves unlearned spells too. Verify the player's spellbook
+-- before advertising a dispel; different ranks can share the same name.
+function GPX:KnowsPlayerSpell(spellID, spellName)
+    if IsSpellKnown then
+        local ok,known=pcall(IsSpellKnown,spellID)
+        if ok and (known==true or known==1) then return true end
+    end
+    if IsPlayerSpell then
+        local ok,known=pcall(IsPlayerSpell,spellID)
+        if ok and (known==true or known==1) then return true end
+    end
+    local spellbookName=GetSpellName or GetSpellBookItemName
+    if not spellName or not spellbookName then return false end
+    for index=1,400 do
+        local ok,name=pcall(spellbookName,index,BOOKTYPE_SPELL or "spell")
+        if not ok then return false end
+        if not name then break end
+        if name==spellName then return true end
+    end
+    return false
+end
 
 local unitOrder = {
     "mouseover",
@@ -93,7 +118,7 @@ function Prompt:GetPlayerDispelSpells()
 
     for _, entry in ipairs(entries) do
         local name, rank, icon = GetSpellInfo(entry.spellID)
-        if name then
+        if name and GPX:KnowsPlayerSpell(entry.spellID,name) then
             spells[#spells + 1] = {
                 spellID = entry.spellID,
                 name = name,

@@ -1,5 +1,19 @@
 # WoWX Debug Handoff
 
+For this project's future-work list see `AGENDA.md`; for the cross-project agenda see `../PROJECT_AGENDA.md` in the shared workspace when available. Future chats should check the current user priority before starting work.
+
+## CoA pet bar combat visibility (unverified in game)
+
+A Tinker reported the pet action bar disappearing in combat. The old detached host was hidden without visible pet buttons and its layout/visibility refresh was deferred during combat, so a combat summon could not reveal it. The host now uses a secure visibility driver (`[pet,novehicleui,nobonusbar:5] show; hide`, matching the installed 3.3.5 ElvUI pattern), and all native pet buttons are attached before combat. Pet events refresh the layout out of combat; combat layout changes remain deferred. Installed in both local CoA client addon folders. Verify the Tinker summon before and during combat, action use, dismissal, vehicle transitions, and protected-action errors; the exact observed cause and custom summon compatibility remain unconfirmed.
+
+## CoA stance-bar recovery (unverified in game)
+
+The movable WoWX aura/stance host reparents the client's secure stance buttons. A Reaper reported that Underwalk disappears from this bar and does not return; the same host is used for paladin auras and other classes, not only shapeshifts. `VisualBar.lua` now hooks stance-button show/hide and queues one delayed out-of-combat recheck after those transitions and key stance/spell events. In combat it defers until regeneration. This is a candidate fix, not proof of the root cause; verify the actual Reaper client, spell visibility and casting before and after stealth, combat, and reload, and check other stance classes and protected-action errors. Do not change the action-bar paging transport as part of this diagnosis.
+
+The Reaper's saved stance position had a bottom-right anchor with a positive horizontal offset of about 80, putting the host beyond the right edge. The host now corrects that invalid edge offset, clamps to the screen, and checks its scaled bounds after layout. `tools/stance_recovery_smoke.lua` exercises visibility recovery, combat deferral, and bounds correction. This is installed in both local CoA clients; live verification remains outstanding.
+
+The user confirmed that the bar returned, but reported it moving below the main bar after starting combat from Underwalk. WoWX's single-button overlap rule was removed, but that alone did not fix the stealth transition. The locally installed ElvUI stance bar creates independent buttons from `ShapeshiftButtonTemplate`; WoWX now follows that client-native pattern instead of reparenting the original buttons, retains the original path as a fallback, and restores native frames when replacement is disabled. The user confirmed the bar stayed in place during the Reaper combat test. Continue to verify actual casting, other classes and protected-action behavior; the existing main-bar click transport is unchanged.
+
 ## Purpose
 
 This file is a continuity handoff for future work on WoWX, especially for the Runemaster / Runeshroud paging issue on Ascension PTR.

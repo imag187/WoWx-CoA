@@ -163,6 +163,9 @@ local function getLayoutProfileSnapshot()
         inputMode = GPX:IsControllerEnabled() and "controller" or "keyboard",
         playerFramePosition = GPX:DeepCopy((GPX.db and GPX.db.ui and GPX.db.ui.unitFrames and GPX.db.ui.unitFrames.position)
             or { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 30, y = -220 }),
+        unitFrames = GPX.UnitFrames and GPX.UnitFrames.GetLayoutSnapshot and GPX.UnitFrames:GetLayoutSnapshot() or nil,
+        utilityLayout = GPX.ActionButtons and GPX.ActionButtons.GetLayoutSnapshot and GPX.ActionButtons:GetLayoutSnapshot() or nil,
+        minimapAngle = (GPX.db and GPX.db.ui and GPX.db.ui.minimapButton and GPX.db.ui.minimapButton.angle) or 210,
         layout = copyLayoutTable(config.layout),
         point = copyPoint(config.point, GPX.defaults.ui.visualBar.point),
         progressPoint = copyPoint(config.progressPoint, GPX.defaults.ui.visualBar.progressPoint),
@@ -225,6 +228,10 @@ function Bar:SaveLayoutProfile(profileName)
 end
 
 function Bar:ApplyLayoutProfile(profileName)
+    if InCombatLockdown() then
+        GPX:Print("Load layout profiles after combat.")
+        return false
+    end
     local config = ensureVisualBarConfig()
     local snapshot, name = self:EnsureLayoutProfile(profileName)
     if type(snapshot) ~= "table" then
@@ -242,15 +249,42 @@ function Bar:ApplyLayoutProfile(profileName)
     config.vehiclePoint = copyPoint(snapshot.vehiclePoint, GPX.defaults.ui.visualBar.vehiclePoint)
     config.showAlignmentGrid = snapshot.showAlignmentGrid == true
     if snapshot.scale ~= nil then config.scale = snapshot.scale end
-    if snapshot.bagScale ~= nil then config.bagScale = snapshot.bagScale end
-    if snapshot.microScale ~= nil then config.microScale = snapshot.microScale end
-    if snapshot.modifierScale ~= nil then config.modifierScale = snapshot.modifierScale end
-    if snapshot.stanceScale ~= nil then config.stanceScale = snapshot.stanceScale end
-    if snapshot.petScale ~= nil then config.petScale = snapshot.petScale end
-    if snapshot.vehicleScale ~= nil then config.vehicleScale = snapshot.vehicleScale end
+    config.bagScale = snapshot.bagScale
+    config.microScale = snapshot.microScale
+    config.modifierScale = snapshot.modifierScale
+    config.stanceScale = snapshot.stanceScale
+    config.petScale = snapshot.petScale
+    config.vehicleScale = snapshot.vehicleScale
     config.layoutProfile = name
-    if snapshot.playerFramePosition and GPX.UnitFrames and GPX.UnitFrames.SetPosition then
+    if snapshot.unitFrames and GPX.UnitFrames and GPX.UnitFrames.ApplyLayoutSnapshot then
+        GPX.UnitFrames:ApplyLayoutSnapshot(snapshot.unitFrames)
+    elseif snapshot.playerFramePosition and GPX.UnitFrames and GPX.UnitFrames.SetPosition then
         GPX.UnitFrames:SetPosition(snapshot.playerFramePosition)
+    end
+    if snapshot.utilityLayout and GPX.ActionButtons and GPX.ActionButtons.ApplyLayoutSnapshot then
+        GPX.ActionButtons:ApplyLayoutSnapshot(snapshot.utilityLayout)
+    end
+    if snapshot.minimapAngle ~= nil and GPX.db.ui.minimapButton then
+        GPX.db.ui.minimapButton.angle = snapshot.minimapAngle
+        if GPX.MinimapButton and GPX.MinimapButton.UpdatePosition then GPX.MinimapButton:UpdatePosition() end
+    end
+    self:CreateFrame()
+    self:CreateProgressFrame()
+    self:ApplyStoredPosition()
+    self:ApplyStoredProgressPosition()
+    self:ApplyStoredBagPosition()
+    -- Apply auxiliary anchors directly even when the bar's general refresh is
+    -- disabled or a pet/vehicle is absent and its placeholder is hidden.
+    for _,entry in ipairs({{self.stanceHostFrame,config.stancePoint,config.stanceScale},
+        {self.petHostFrame,config.petPoint,config.petScale},
+        {self.vehicleFrame,config.vehiclePoint,config.vehicleScale},
+        {self.modifierFrame,config.modifierPoint,config.modifierScale},
+        {self.microMenuFrame,config.microPoint,config.microScale}}) do
+        local frame,point,scale=entry[1],entry[2],entry[3]
+        if frame then
+            frame:ClearAllPoints(); frame:SetPoint(point.anchor,UIParent,point.relativePoint,point.x,point.y)
+            frame:SetScale(tonumber(scale) or 1)
+        end
     end
     self:UpdateAll()
     return true
@@ -878,6 +912,104 @@ local function getFormBackedButtons(buttonList, formCount)
     return usableButtons
 end
 
+-- Client stance buttons can be hidden and shown after the stance event that
+-- first prompted our layout. Recheck after the client has finished its update.
+function Bar:QueueStanceRecovery()
+    if not GPX.db then return end
+    if not self:ShouldReplaceBlizzardBars() then return end
+    if InCombatLockdown() then self.pendingAttributeRefresh = true; return end
+    if not self.stanceRecoveryTimer then
+        local timer = CreateFrame("Frame")
+        timer:SetScript("OnUpdate", function(selfTimer, elapsed)
+            selfTimer.remaining = selfTimer.remaining - elapsed
+            if selfTimer.remaining > 0 then return end
+            selfTimer:Hide()
+            if InCombatLockdown() then
+                Bar.pendingAttributeRefresh = true
+            elseif Bar:ShouldReplaceBlizzardBars() then
+                Bar:UpdateDetachedClassBars()
+            end
+        end)
+        timer:Hide()
+        self.stanceRecoveryTimer = timer
+    end
+    self.stanceRecoveryTimer.remaining = 0.25
+    self.stanceRecoveryTimer:Show()
+end
+
+function Bar:WatchStanceButton(button)
+    if not button or button._wowxStanceVisibilityWatched or not button.HookScript then return end
+    button._wowxStanceVisibilityWatched = true
+    local function changed() Bar:QueueStanceRecovery() end
+    button:HookScript("OnShow", changed)
+    button:HookScript("OnHide", changed)
+end
+
+-- Use the client's own secure stance-button template in our stationary host.
+-- Reparenting the client's original buttons lets native stealth transitions
+-- change their anchors; independently created template buttons avoid that.
+function Bar:GetOwnedStanceButtons(host)
+    if self.ownedStanceButtons then return self.ownedStanceButtons end
+    if self.ownedStanceTemplateUnavailable or InCombatLockdown() then return nil end
+    local buttons = {}
+    local count = math.min(12, tonumber(NUM_SHAPESHIFT_SLOTS) or 10)
+    for index = 1, count do
+        local name = "WoWXOwnedStanceButton" .. index
+        local ok, button = pcall(CreateFrame, "CheckButton", name, host, "ShapeshiftButtonTemplate")
+        if not ok or not button then
+            for _, created in ipairs(buttons) do created:Hide() end
+            self.ownedStanceTemplateUnavailable = true
+            return nil
+        end
+        button:SetID(index)
+        button:Hide()
+        buttons[index] = button
+    end
+    self.ownedStanceButtons = buttons
+    return buttons
+end
+
+function Bar:SetNativeStanceSuppressed(suppress)
+    if InCombatLockdown() then self.pendingAttributeRefresh = true; return end
+    self.originalStanceParents = self.originalStanceParents or {}
+    for _, name in ipairs({"StanceBarFrame", "ShapeshiftBarFrame"}) do
+        local frame = _G[name]
+        if frame then
+            if suppress then
+                if not self.originalStanceParents[frame] then
+                    self.originalStanceParents[frame] = frame:GetParent() or UIParent
+                end
+                if frame:GetParent() ~= hiddenParent then frame:SetParent(hiddenParent) end
+            elseif self.originalStanceParents[frame] then
+                frame:SetParent(self.originalStanceParents[frame])
+                self.originalStanceParents[frame] = nil
+            end
+        end
+    end
+end
+
+function Bar:RefreshOwnedStanceVisuals()
+    if not self.ownedStanceButtons or not GetShapeshiftFormInfo then return end
+    local count = getShapeshiftFormCount()
+    for index, button in ipairs(self.ownedStanceButtons) do
+        if index <= count then
+            local texture, _, active, castable = GetShapeshiftFormInfo(index)
+            local name = button:GetName()
+            local icon = name and _G[name .. "Icon"]
+            if icon then
+                icon:SetTexture(texture)
+                if castable then icon:SetVertexColor(1, 1, 1) else icon:SetVertexColor(.4, .4, .4) end
+            end
+            button:SetChecked(active and 1 or nil)
+            local cooldown = name and _G[name .. "Cooldown"]
+            if cooldown and GetShapeshiftFormCooldown and CooldownFrame_SetTimer then
+                local start, duration, enabled = GetShapeshiftFormCooldown(index)
+                CooldownFrame_SetTimer(cooldown, start or 0, duration or 0, enabled or 0)
+            end
+        end
+    end
+end
+
 local function layoutAuxButtons(frame, buttonList, padding, spacing)
     if not frame then
         return
@@ -1017,52 +1149,6 @@ local function shouldStartFrameDrag(frame)
     end
 
     return not (focus.GetObjectType and focus:GetObjectType() == "Button")
-end
-
-local function getActiveStanceFrames()
-    local frames = {}
-    local candidates = { _G.StanceBarFrame, _G.ShapeshiftBarFrame, _G.PossessBarFrame }
-    for _, frame in ipairs(candidates) do
-        if frame and not frame._wowxListed then
-            frame._wowxListed = true
-            frames[#frames + 1] = frame
-        end
-    end
-    for _, frame in ipairs(frames) do
-        frame._wowxListed = nil
-    end
-    return frames
-end
-
-local function getFrameBounds(frame)
-    if not frame or not frame.IsShown or not frame:IsShown() then
-        return nil
-    end
-
-    local left = frame.GetLeft and frame:GetLeft() or nil
-    local right = frame.GetRight and frame:GetRight() or nil
-    local top = frame.GetTop and frame:GetTop() or nil
-    local bottom = frame.GetBottom and frame:GetBottom() or nil
-    if not left or not right or not top or not bottom then
-        return nil
-    end
-
-    return left, right, top, bottom
-end
-
-local function framesOverlap(firstFrame, secondFrame)
-    local firstLeft, firstRight, firstTop, firstBottom = getFrameBounds(firstFrame)
-    local secondLeft, secondRight, secondTop, secondBottom = getFrameBounds(secondFrame)
-    if not firstLeft or not secondLeft then
-        return false
-    end
-
-    return not (
-        firstRight <= secondLeft
-        or firstLeft >= secondRight
-        or firstTop <= secondBottom
-        or firstBottom >= secondTop
-    )
 end
 
 -- Transport functions removed. All secure attribute writes go through GPX.ClickTransport.
@@ -1219,6 +1305,25 @@ function Bar:ShouldReplaceBlizzardBars()
     return GPX.db and GPX.db.enabled and config.enabled ~= false and config.replaceBlizzard ~= false
 end
 
+-- While WoWX owns the stance buttons, do not let Blizzard's frame-position
+-- manager relocate the source stance frames during combat transitions.
+function Bar:UpdateStancePositionManagement(owned)
+    local managed = _G.UIPARENT_MANAGED_FRAME_POSITIONS
+    if not managed then return end
+    self.savedManagedStancePositions = self.savedManagedStancePositions or {}
+    for _, name in ipairs({"StanceBarFrame", "ShapeshiftBarFrame"}) do
+        if owned then
+            if managed[name] ~= nil then
+                self.savedManagedStancePositions[name] = managed[name]
+                managed[name] = nil
+            end
+        elseif self.savedManagedStancePositions[name] ~= nil then
+            if managed[name] == nil then managed[name] = self.savedManagedStancePositions[name] end
+            self.savedManagedStancePositions[name] = nil
+        end
+    end
+end
+
 function Bar:UpdateBlizzardBars()
     if InCombatLockdown() then
         return
@@ -1226,9 +1331,17 @@ function Bar:UpdateBlizzardBars()
 
     self.originalParents = self.originalParents or {}
     local hideBars = self:ShouldReplaceBlizzardBars()
+    self:UpdateStancePositionManagement(hideBars)
+    if not hideBars then
+        self:SetNativeStanceSuppressed(false)
+        if self.stanceHostFrame then
+            self.stanceHostFrame:Hide()
+            if self.stanceHostFrame._wowxShell then self.stanceHostFrame._wowxShell:Hide() end
+        end
+    end
     local config = ensureVisualBarConfig()
     local keepMicro = config.keepMicroMenu ~= false
-    local keepBags = false
+    local keepBags = GPX.ActionButtons and GPX.ActionButtons.GetShowState and not GPX.ActionButtons:GetShowState()
     local keepStance = true
     local keepPet = true
     for _, frameName in ipairs(managedBlizzardBars) do
@@ -1240,7 +1353,13 @@ function Bar:UpdateBlizzardBars()
                 or (keepPet and petFrames[frameName])
             if hideBars then
                 if keepFrame then
-                    if self.originalParents[frameName] then
+                    if keepBags and bagFrames[frameName] then
+                        -- The original bag buttons live under the hidden main-bar art.
+                        -- Give them a visible parent while preserving their native anchors.
+                        if not self.originalParents[frameName] then self.originalParents[frameName] = frame:GetParent() or UIParent end
+                        frame:SetParent(UIParent)
+                        frame:Show()
+                    elseif self.originalParents[frameName] then
                         frame:SetParent(self.originalParents[frameName])
                         frame:Show()
                     end
@@ -1416,9 +1535,7 @@ function Bar:SyncStanceFramePositions(sourceFrame)
     if self.stanceHostFrame then
         frames[#frames + 1] = self.stanceHostFrame
     end
-    for _, frame in ipairs(getActiveStanceFrames()) do
-        frames[#frames + 1] = frame
-    end
+    -- The client owns its original stance frames; only move the WoWX host.
     if #frames == 0 then
         return
     end
@@ -1432,6 +1549,18 @@ function Bar:SyncStanceFramePositions(sourceFrame)
         relativePoint = point.relativePoint
         x = point.x
         y = point.y
+        -- Older saved positions can anchor the bar entirely beyond the right
+        -- or left screen edge. Correct those obvious invalid offsets even if
+        -- frame geometry is not available during the first login update.
+        if type(x) == "number" and anchor and relativePoint then
+            if anchor:find("RIGHT") and relativePoint:find("RIGHT") and x > 0 then
+                x = -8
+                point.x = x
+            elseif anchor:find("LEFT") and relativePoint:find("LEFT") and x < 0 then
+                x = 8
+                point.x = x
+            end
+        end
     end
 
     for _, frame in ipairs(frames) do
@@ -1439,6 +1568,30 @@ function Bar:SyncStanceFramePositions(sourceFrame)
         frame:ClearAllPoints()
         frame:SetPoint(anchor or "BOTTOM", UIParent, relativePoint or "BOTTOM", x or 0, y or 0)
     end
+end
+
+function Bar:ClampStanceHost(frame)
+    if not frame or InCombatLockdown() then return false end
+    local left, right = frame:GetLeft(), frame:GetRight()
+    local top, bottom = frame:GetTop(), frame:GetBottom()
+    local screenLeft, screenRight = UIParent:GetLeft(), UIParent:GetRight()
+    local screenTop, screenBottom = UIParent:GetTop(), UIParent:GetBottom()
+    if not (left and right and top and bottom and screenLeft and screenRight and screenTop and screenBottom) then return false end
+    local parentScale = UIParent:GetEffectiveScale() or 1
+    local scale = (frame:GetEffectiveScale() or parentScale) / parentScale
+    if scale <= 0 then return false end
+    left, right, top, bottom = left * scale, right * scale, top * scale, bottom * scale
+    local margin, dx, dy = 8, 0, 0
+    if right > screenRight - margin then dx = screenRight - margin - right end
+    if left + dx < screenLeft + margin then dx = screenLeft + margin - left end
+    if top > screenTop - margin then dy = screenTop - margin - top end
+    if bottom + dy < screenBottom + margin then dy = screenBottom + margin - bottom end
+    if math.abs(dx) < 0.01 and math.abs(dy) < 0.01 then return false end
+    local anchor, _, relativePoint, x, y = frame:GetPoint(1)
+    frame:ClearAllPoints()
+    frame:SetPoint(anchor or "BOTTOM", UIParent, relativePoint or "BOTTOM", (x or 0) + dx / scale, (y or 0) + dy / scale)
+    self:SaveAuxFramePosition(frame, "stancePoint", "BOTTOM", "BOTTOM")
+    return true
 end
 
 function Bar:SavePositionForKind(frame, kind)
@@ -1594,9 +1747,6 @@ function Bar:SetScaleForKind(kind, newScale)
         if stanceFrame then
             stanceFrame:SetScale(finalScale)
         end
-        for _, frame in ipairs(getActiveStanceFrames()) do
-            frame:SetScale(finalScale)
-        end
     elseif kind == "pet" then
         local petFrame = self.petHostFrame or _G.PetActionBarFrame
         if petFrame then
@@ -1690,6 +1840,7 @@ function Bar:GetDetachedStanceFrame()
     frame:SetWidth(132)
     frame:SetHeight(30)
     frame:SetFrameStrata("MEDIUM")
+    frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:SetMovable(true)
     ensureFrameChrome(frame)
@@ -1697,30 +1848,12 @@ function Bar:GetDetachedStanceFrame()
     return frame
 end
 
-function Bar:AvoidSingleStanceOverlap(stanceFrame, visibleStanceButtons)
-    if not stanceFrame or not self.frame or not self:IsLayoutEditLocked() then
-        return
-    end
-    if not visibleStanceButtons or #visibleStanceButtons ~= 1 then
-        return
-    end
-
-    local stanceBoundsFrame = stanceFrame._wowxShell or stanceFrame
-    local mainBoundsFrame = (self.frame and self.frame._wowxShell) or self.frame
-    if not framesOverlap(stanceBoundsFrame, mainBoundsFrame) then
-        return
-    end
-
-    stanceFrame:ClearAllPoints()
-    stanceFrame:SetPoint("BOTTOMLEFT", self.frame, "TOPLEFT", 0, 14)
-end
-
 function Bar:GetDetachedPetFrame()
     if self.petHostFrame then
         return self.petHostFrame
     end
 
-    local frame = CreateFrame("Frame", "WoWXDetachedPetFrame", UIParent)
+    local frame = CreateFrame("Frame", "WoWXDetachedPetFrame", UIParent, "SecureHandlerStateTemplate")
     frame:SetWidth(360)
     frame:SetHeight(40)
     frame:SetFrameStrata("MEDIUM")
@@ -2393,15 +2526,31 @@ function Bar:UpdateDetachedClassBars()
 
     local stanceFrame = self:GetDetachedStanceFrame()
     if show then
-        local stanceButtons = {}
-        for index = 1, 12 do
-            local button = _G["ShapeshiftButton" .. index] or _G["StanceButton" .. index] or _G["PossessButton" .. index]
-            if button then
-                stanceButtons[#stanceButtons + 1] = button
+        local owned = self:GetOwnedStanceButtons(stanceFrame)
+        local stanceButtons = owned or {}
+        if owned then
+            self:SetNativeStanceSuppressed(true)
+        else
+            self:SetNativeStanceSuppressed(false)
+            for index = 1, 12 do
+                local button = _G["ShapeshiftButton" .. index] or _G["StanceButton" .. index] or _G["PossessButton" .. index]
+                if button then
+                    self:WatchStanceButton(button)
+                    stanceButtons[#stanceButtons + 1] = button
+                end
             end
         end
         local formCount = getShapeshiftFormCount()
-        local visibleStanceButtons = getVisibleButtons(stanceButtons)
+        local visibleStanceButtons
+        if owned then
+            visibleStanceButtons = getFormBackedButtons(owned, formCount)
+            for index, button in ipairs(owned) do
+                if index <= formCount then button:Show() else button:Hide() end
+            end
+            self:RefreshOwnedStanceVisuals()
+        else
+            visibleStanceButtons = getVisibleButtons(stanceButtons)
+        end
         if #visibleStanceButtons == 0 and formCount > 0 then
             visibleStanceButtons = getFormBackedButtons(stanceButtons, formCount)
         end
@@ -2415,6 +2564,7 @@ function Bar:UpdateDetachedClassBars()
                 stanceFrame:SetWidth(132)
                 stanceFrame:SetHeight(30)
                 stanceFrame:Show()
+                self:ClampStanceHost(stanceFrame)
                 local placeholder = ensurePlaceholderLabel(stanceFrame)
                 if placeholder then
                     placeholder:SetText("Aura / Stance")
@@ -2455,7 +2605,7 @@ function Bar:UpdateDetachedClassBars()
             stanceFrame:SetBackdropColor(0.05, 0.07, 0.12, 0.0)
             self:ApplyChromeBackdrop(stanceFrame._wowxShell, 0.12)
         end
-        self:AvoidSingleStanceOverlap(stanceFrame, visibleStanceButtons)
+        self:ClampStanceHost(stanceFrame)
         self:EnsureAuxMovable(stanceFrame, function(selfFrame)
             GPX.VisualBar:SaveAuxFramePosition(selfFrame, "stancePoint", "BOTTOM", "BOTTOM")
             GPX.VisualBar:SyncStanceFramePositions(selfFrame)
@@ -2481,84 +2631,49 @@ function Bar:UpdateDetachedClassBars()
                 petButtons[#petButtons + 1] = button
             end
         end
-        local visiblePetButtons = getVisibleButtons(petButtons)
-        if #visiblePetButtons == 0 then
-            if not self:IsLayoutEditLocked() then
-                ensureFrameChrome(petFrame)
-                local point = self:GetStoredPetPosition()
-                petFrame:SetParent(UIParent)
-                petFrame:ClearAllPoints()
-                petFrame:SetPoint(point.anchor, UIParent, point.relativePoint, point.x, point.y)
-                petFrame:SetScale(select(1, self:GetScaleForKind("pet")))
-                petFrame:SetAlpha(tonumber(petLayout.alpha) or 1.0)
-                self:ApplyChromeBackdrop(petFrame, 0.12)
-                petFrame:SetBackdropBorderColor(0.22, 0.66, 0.98, 0.9)
-                local placeholderButtons = ensureAuxPlaceholderButtons(petFrame, "pet", PET_ACTION_BUTTON_COUNT, 28)
-                layoutAuxButtons(petFrame, placeholderButtons, 8, 6)
-                updateShellAroundButtons(petFrame, placeholderButtons, 8, 8)
-                if petFrame._wowxShell then
-                    petFrame:SetBackdropBorderColor(0.22, 0.66, 0.98, 0.0)
-                    self:ApplyChromeBackdrop(petFrame._wowxShell, 0.12)
-                end
-                petFrame:Show()
-                local placeholder = ensurePlaceholderLabel(petFrame)
-                if placeholder then
-                    placeholder:SetText("Pet")
-                    placeholder:Show()
-                end
-                self:EnsureAuxMovable(petFrame, function(selfFrame)
-                    GPX.VisualBar:SaveAuxFramePosition(selfFrame, "petPoint", "BOTTOM", "BOTTOM")
-                end)
-                self:AttachMoveHandle(petFrame, "pet")
-                self:AttachResizeHandle(petFrame, "pet")
-                self:AttachEditButton(petFrame, "pet")
-                self:EnableFrameDrag(petFrame, "pet")
-            else
-                petFrame:Hide()
-                hideAuxPlaceholderButtons(petFrame, "pet")
-                if petFrame._wowxPlaceholderLabel then
-                    petFrame._wowxPlaceholderLabel:Hide()
-                end
-            end
-            if petFrame._wowxShell then
-                if self:IsLayoutEditLocked() then
-                    petFrame._wowxShell:Hide()
-                end
-            end
-        else
-            ensureFrameChrome(petFrame)
-            hideAuxPlaceholderButtons(petFrame, "pet")
-            local point = self:GetStoredPetPosition()
-            petFrame:SetParent(UIParent)
-            petFrame:ClearAllPoints()
-            petFrame:SetPoint(point.anchor, UIParent, point.relativePoint, point.x, point.y)
-            petFrame:SetScale(select(1, self:GetScaleForKind("pet")))
-            petFrame:SetAlpha(tonumber(petLayout.alpha) or 1.0)
-            for _, button in ipairs(visiblePetButtons) do
-                button:SetParent(petFrame)
-                button:Show()
-                button:SetAlpha(1.0)
-            end
-            layoutAuxButtons(petFrame, visiblePetButtons, 8, 6)
+        -- Install every native button before combat, even when no pet is active.
+        -- The secure driver can then reveal the existing bar when a pet appears.
+        for _, button in ipairs(petButtons) do
+            button:SetParent(petFrame)
+            button:Show()
+            button:SetAlpha(1.0)
+        end
+        local editing = not self:IsLayoutEditLocked()
+        ensureFrameChrome(petFrame)
+        hideAuxPlaceholderButtons(petFrame, "pet")
+        local point = self:GetStoredPetPosition()
+        petFrame:SetParent(UIParent)
+        petFrame:ClearAllPoints()
+        petFrame:SetPoint(point.anchor, UIParent, point.relativePoint, point.x, point.y)
+        petFrame:SetScale(select(1, self:GetScaleForKind("pet")))
+        petFrame:SetAlpha(tonumber(petLayout.alpha) or 1.0)
+        layoutAuxButtons(petFrame, petButtons, 8, 6)
+        if petFrame._wowxPlaceholderLabel then
+            petFrame._wowxPlaceholderLabel:Hide()
+        end
+        updateShellAroundButtons(petFrame, petButtons, 8, 8)
+        if petFrame._wowxShell then
+            petFrame:SetBackdropBorderColor(0.22, 0.66, 0.98, 0.0)
+            petFrame:SetBackdropColor(0.05, 0.07, 0.12, 0.0)
+            self:ApplyChromeBackdrop(petFrame._wowxShell, 0.12)
+        end
+        self:EnsureAuxMovable(petFrame, function(selfFrame)
+            GPX.VisualBar:SaveAuxFramePosition(selfFrame, "petPoint", "BOTTOM", "BOTTOM")
+        end)
+        self:AttachMoveHandle(petFrame, "pet")
+        self:AttachResizeHandle(petFrame, "pet")
+        self:AttachEditButton(petFrame, "pet")
+        self:EnableFrameDrag(petFrame, "pet")
+        -- Match the 3.3.5 client pet-bar visibility pattern. State changes run
+        -- securely during combat; layout and driver registration remain out of combat.
+        if editing then
+            UnregisterStateDriver(petFrame, "visibility")
             petFrame:Show()
-            if petFrame._wowxPlaceholderLabel then
-                petFrame._wowxPlaceholderLabel:Hide()
-            end
-            updateShellAroundButtons(petFrame, visiblePetButtons, 8, 8)
-            if petFrame._wowxShell then
-                petFrame:SetBackdropBorderColor(0.22, 0.66, 0.98, 0.0)
-                petFrame:SetBackdropColor(0.05, 0.07, 0.12, 0.0)
-                self:ApplyChromeBackdrop(petFrame._wowxShell, 0.12)
-            end
-            self:EnsureAuxMovable(petFrame, function(selfFrame)
-                GPX.VisualBar:SaveAuxFramePosition(selfFrame, "petPoint", "BOTTOM", "BOTTOM")
-            end)
-            self:AttachMoveHandle(petFrame, "pet")
-            self:AttachResizeHandle(petFrame, "pet")
-            self:AttachEditButton(petFrame, "pet")
-            self:EnableFrameDrag(petFrame, "pet")
+        else
+            RegisterStateDriver(petFrame, "visibility", "[pet,novehicleui,nobonusbar:5] show; hide")
         end
     elseif self.petHostFrame then
+        UnregisterStateDriver(self.petHostFrame, "visibility")
         self.petHostFrame:Hide()
         if self.petHostFrame._wowxShell then
             self.petHostFrame._wowxShell:Hide()
@@ -3892,6 +4007,59 @@ function Bar:GetActionChargeState(slot)
     return nil
 end
 
+-- CoA can report an action as usable even while a custom-resource requirement
+-- in its tooltip is red. Use only red lines naming a configured aura resource;
+-- other red tooltip text (range, stance, targets) must not imply resource cost.
+function Bar:GetCustomResourceBlocked(slot)
+    if not slot or not GPX.GetActiveClassProfile then return false end
+    local profile=GPX:GetActiveClassProfile()
+    local terms={}
+    for _,resource in ipairs(profile and profile.resources or {}) do
+        if resource.enabled~=false and resource.auraID then
+            local label=resource.label
+            if type(label)=="string" and #label>=3 then terms[#terms+1]=string.lower(label) end
+            local name=GetSpellInfo and GetSpellInfo(resource.auraID)
+            if type(name)=="string" and #name>=3 then terms[#terms+1]=string.lower(name) end
+        end
+    end
+    if #terms==0 then return false end
+    local signature=table.concat(terms,"\031")
+    self.resourceTooltipCache=self.resourceTooltipCache or {}
+    local cached=self.resourceTooltipCache[slot]
+    if cached and cached.signature==signature then return cached.blocked end
+    if not self.resourceScanTooltip then
+        local ok,tip=pcall(CreateFrame,"GameTooltip","WoWXResourceScanTooltip",UIParent,"GameTooltipTemplate")
+        if not ok or not tip then return false end
+        self.resourceScanTooltip=tip
+    end
+    local tip=self.resourceScanTooltip
+    local ok,blocked=pcall(function()
+        tip:SetOwner(UIParent,"ANCHOR_NONE"); tip:ClearLines(); tip:SetAction(slot)
+        local found=false
+        for index=1,(tip:NumLines() or 0) do
+            for _,side in ipairs({"Left","Right"}) do
+                local text=_G["WoWXResourceScanTooltipText"..side..index]
+                if text then
+                    local value=text:GetText()
+                    local r,g,b=text:GetTextColor()
+                    if type(value)=="string" and r and g and b and r>=.65 and g<=.4 and b<=.4 then
+                        local lower=string.lower(value)
+                        for _,term in ipairs(terms) do
+                            if lower:find(term,1,true) then found=true; break end
+                        end
+                    end
+                end
+            end
+            if found then break end
+        end
+        tip:Hide()
+        return found
+    end)
+    if not ok then if tip.Hide then pcall(tip.Hide,tip) end; return false end
+    self.resourceTooltipCache[slot]={signature=signature,blocked=blocked}
+    return blocked
+end
+
 function Bar:UpdateButtonVisualState(button)
     if not button then
         return
@@ -3956,11 +4124,15 @@ function Bar:UpdateButtonVisualState(button)
         local red, green, blue = 1.0, 1.0, 1.0
         local finalAlpha = alpha
 
+        local customResourceBlocked=self:GetCustomResourceBlocked(display.slot)
         if inRange == 0 then
             red, green, blue = 0.95, 0.22, 0.22
             finalAlpha = math.max(0.35, alpha * 0.7)
             borderR, borderG, borderB, borderA = 0.9, 0.22, 0.22, 0.95
             slotR, slotG, slotB, slotA = 0.9, 0.22, 0.22, 0.95
+        elseif customResourceBlocked then
+            red, green, blue = 0.45, 0.45, 0.45
+            finalAlpha = math.max(0.45, alpha * 0.82)
         elseif not usable and oom then
             red, green, blue = 0.3, 0.5, 1.0
             slotR, slotG, slotB, slotA = 0.3, 0.5, 1.0, 0.95
@@ -4516,6 +4688,7 @@ eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_USABLE")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_COOLDOWN")
 eventFrame:RegisterEvent("UPDATE_STEALTH")
 eventFrame:RegisterEvent("PLAYER_AURAS_CHANGED")
+eventFrame:RegisterEvent("UNIT_AURA")
 eventFrame:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR")
 eventFrame:RegisterEvent("UPDATE_POSSESS_BAR")
 eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -4526,6 +4699,8 @@ eventFrame:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
 eventFrame:RegisterEvent("PLAYER_XP_UPDATE")
 eventFrame:RegisterEvent("UPDATE_FACTION")
 eventFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
+eventFrame:RegisterEvent("PET_BAR_UPDATE")
+eventFrame:RegisterEvent("UNIT_PET")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 
@@ -4544,8 +4719,20 @@ local function scheduleVisualBarUpdate()
     end
 end
 
-eventFrame:SetScript("OnEvent", function(_, event)
+eventFrame:SetScript("OnEvent", function(_, event, unit)
     if not GPX.VisualBar then return end
+    if event=="UNIT_AURA" and unit~="player" then return end
+    if event=="UNIT_PET" and unit~="player" then return end
+    if event=="UNIT_AURA" or event=="PLAYER_AURAS_CHANGED" or event=="ACTIONBAR_SLOT_CHANGED"
+        or event=="ACTIONBAR_UPDATE_USABLE" or event=="SPELLS_CHANGED" or event=="PLAYER_TARGET_CHANGED"
+        or event=="PLAYER_ENTERING_WORLD" or event=="UPDATE_BONUS_ACTIONBAR" then
+        GPX.VisualBar.resourceTooltipCache=nil
+    end
+    if event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS"
+        or event == "UPDATE_SHAPESHIFT_USABLE" or event == "UPDATE_SHAPESHIFT_COOLDOWN"
+        or event == "UPDATE_STEALTH" then
+        GPX.VisualBar:RefreshOwnedStanceVisuals()
+    end
     if event == "PLAYER_REGEN_DISABLED" then
         if GPX.UIMode and GPX.UIMode.activeContext == "bar" then
             GPX.UIMode:Exit()
@@ -4558,8 +4745,14 @@ eventFrame:SetScript("OnEvent", function(_, event)
         end
         return
     end
+    if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED"
+        or event == "UPDATE_SHAPESHIFT_FORMS" or event == "UPDATE_SHAPESHIFT_FORM"
+        or event == "UPDATE_STEALTH" or event == "UPDATE_POSSESS_BAR" then
+        GPX.VisualBar:QueueStanceRecovery()
+    end
     -- High-frequency / storm events: coalesce into one deferred update.
-    if event == "ACTIONBAR_SLOT_CHANGED"
+    if event == "UNIT_AURA"
+        or event == "ACTIONBAR_SLOT_CHANGED"
         or event == "ACTIONBAR_UPDATE_USABLE"
         or event == "ACTIONBAR_UPDATE_COOLDOWN"
         or event == "UPDATE_SHAPESHIFT_USABLE"

@@ -42,9 +42,9 @@ local updateFrame = CreateFrame("Frame", "WoWXActionButtonsEventFrame")
 local lockTickerFrame = CreateFrame("Frame", "WoWXActionButtonsLockTicker")
 local hotkeyEventFrame = CreateFrame("Frame", "WoWXActionButtonsHotkeyEvents")
 local ITEM_BUTTON_SIZE = 42
-local ITEM_BUTTON_GAP = 4
+local ITEM_BUTTON_GAP = 3
 local ITEM_BUTTON_COLUMNS = 8
-local ITEM_GRID_PADDING = 8
+local ITEM_GRID_PADDING = 6
 local ITEM_GRID_SCROLL_STEP = ITEM_BUTTON_SIZE + ITEM_BUTTON_GAP
 local SLOT_ICON_INSET = 2
 local BAG_BUTTON_SIZE = 40
@@ -182,6 +182,23 @@ local function applyBlueChromeBackdrop(frame, border)
     frame:SetBackdropColor(0.05, 0.07, 0.12, 0.5)
     local c = border or BLUE_BORDER
     frame:SetBackdropBorderColor(c[1], c[2], c[3], c[4])
+end
+
+-- Keep the bag and bank surfaces legible without stacking two dark panels.
+local function applyInventoryChrome(frame)
+    applyBlueChromeBackdrop(frame, BLUE_BORDER)
+    frame:SetBackdropColor(.055,.075,.12,.58)
+    frame:SetBackdropBorderColor(.22,.55,.78,.7)
+    local divider=frame:CreateTexture(nil,"ARTWORK")
+    divider:SetTexture("Interface\\Buttons\\WHITE8X8")
+    divider:SetPoint("TOPLEFT",frame,"TOPLEFT",15,-34)
+    divider:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-15,-34)
+    divider:SetHeight(1); divider:SetVertexColor(.25,.55,.75,.3)
+end
+local function applyInventoryGridChrome(frame)
+    applyBlueChromeBackdrop(frame, DIM_BORDER)
+    frame:SetBackdropColor(.045,.065,.1,.18)
+    frame:SetBackdropBorderColor(.3,.42,.52,.35)
 end
 
 local function RaiseStackSplitFrame()
@@ -608,6 +625,33 @@ local function ensureConfig()
     if cfg.selectedBankBagID == nil then cfg.selectedBankBagID = defaultConfig.selectedBankBagID end
 
     return cfg
+end
+
+local layoutKeys = {"point", "scale", "buttonSize", "iconInset", "framePadding", "textSpacing", "bagWindowPoint", "bankWindowPoint"}
+function Buttons:GetLayoutSnapshot()
+    local cfg = ensureConfig()
+    if not cfg then return nil end
+    local snapshot = {}
+    for _, key in ipairs(layoutKeys) do
+        if cfg[key] ~= nil then snapshot[key] = GPX:DeepCopy(cfg[key]) end
+    end
+    snapshot.bankWindowPoint = snapshot.bankWindowPoint or {anchor="CENTER", relativePoint="CENTER", x=-120, y=-20}
+    return snapshot
+end
+function Buttons:ApplyLayoutSnapshot(snapshot)
+    if type(snapshot) ~= "table" then return end
+    local cfg = ensureConfig()
+    for _, key in ipairs(layoutKeys) do
+        if snapshot[key] ~= nil then cfg[key] = GPX:DeepCopy(snapshot[key]) end
+    end
+    self:UpdateAll()
+    for _, entry in ipairs({{self.bagWindow, cfg.bagWindowPoint}, {self.bankWindow, cfg.bankWindowPoint}}) do
+        local window, point = entry[1], entry[2]
+        if window and point then
+            window:ClearAllPoints()
+            window:SetPoint(point.anchor or "CENTER", UIParent, point.relativePoint or "CENTER", point.x or 0, point.y or 0)
+        end
+    end
 end
 
 local function isVisualBarLocked()
@@ -1163,6 +1207,7 @@ function Buttons:RefreshBagButtonChrome(force)
 end
 
 function Buttons:SetBlizzardBankSuppressed(suppressed)
+    if not suppressed and not self._bankIsSuppressed then return end
     self._bankSuppressedState = self._bankSuppressedState or {}
     for _, frameName in ipairs(BLIZZARD_BANK_FRAME_NAMES) do
         local frame = _G[frameName]
@@ -1192,6 +1237,8 @@ function Buttons:SetBlizzardBankSuppressed(suppressed)
             end
         end
     end
+    self._bankIsSuppressed = suppressed and true or false
+    if not suppressed then self._bankSuppressedState = {} end
 end
 
 function Buttons:SetBagHighlight(activeBagID)
@@ -1235,6 +1282,31 @@ function Buttons:SetBagHighlight(activeBagID)
     end
 end
 
+local function cursorHasItem()
+    return CursorHasItem and CursorHasItem()
+end
+
+local function placeCursorOnBagSlot(button)
+    if not cursorHasItem() then return false end
+    local bagID = button._bagID
+    if button._isBankSelector and not Buttons._bankIsOpen then
+        GPX:Print("Open the bank before changing bank bags.")
+    elseif button._isBankSelector and isBankBagID(bagID) and not isBankBagSlotPurchased(bagID) then
+        GPX:Print("Unlock this bank bag slot before equipping a bag.")
+    elseif bagID == KEYRING_BAG_ID then
+        if PutKeyInKeyRing then PutKeyInKeyRing() end
+    elseif bagID == 0 then
+        if PutItemInBackpack then PutItemInBackpack() end
+    elseif bagID ~= BANK_CONTAINER_ID and button._invSlot then
+        -- The client equips/swaps a held bag, or stores an ordinary item,
+        -- using the same native operation as the Blizzard bag buttons.
+        if PutItemInBag then
+            PutItemInBag(button._invSlot)
+        end
+    end
+    return true
+end
+
 function Buttons:CreateBagSlotButton(parent, bagID)
     local invSlot = safeContainerIDToInventoryID(bagID)
     local button = CreateFrame("Button", nil, parent)
@@ -1260,6 +1332,7 @@ function Buttons:CreateBagSlotButton(parent, bagID)
     button._icon = icon
 
     button:SetScript("OnClick", function(selfBtn)
+        if placeCursorOnBagSlot(selfBtn) then return end
         local cfg = ensureConfig()
         if not cfg then
             return
@@ -1291,8 +1364,15 @@ function Buttons:CreateBagSlotButton(parent, bagID)
             Buttons:RefreshBagWindow()
         end
     end)
-    button:SetScript("OnReceiveDrag", function()
-        return
+    button:SetScript("OnDragStart", function(selfBtn)
+        if selfBtn._invSlot and selfBtn._bagID ~= KEYRING_BAG_ID
+            and (not selfBtn._isBankSelector or (Buttons._bankIsOpen and isBankBagSlotPurchased(selfBtn._bagID)))
+            and PickupBagFromSlot then
+            PickupBagFromSlot(selfBtn._invSlot)
+        end
+    end)
+    button:SetScript("OnReceiveDrag", function(selfBtn)
+        placeCursorOnBagSlot(selfBtn)
     end)
     button:SetScript("OnEnter", function(selfBtn)
         if GameTooltip then
@@ -1307,6 +1387,9 @@ function Buttons:CreateBagSlotButton(parent, bagID)
             local slotCount = GetContainerNumSlots and (GetContainerNumSlots(selfBtn._bagID) or 0) or 0
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(getBagLabel(selfBtn._bagID) .. " slots: " .. tostring(slotCount), 0.86, 0.9, 1.0)
+            if selfBtn._invSlot and (not selfBtn._isBankSelector or isBankBagSlotPurchased(selfBtn._bagID)) then
+                GameTooltip:AddLine("Drag to remove or replace this bag.", 0.86, 0.9, 1.0)
+            end
             if selfBtn._isBankSelector and isBankBagID(selfBtn._bagID) and not isBankBagSlotPurchased(selfBtn._bagID) then
                 local nextBagID = getNextBankBagSlotForPurchase()
                 if nextBagID == selfBtn._bagID then
@@ -1427,7 +1510,7 @@ function Buttons:EnsureBagWindow()
             }
         end
     end)
-    applyBlueChromeBackdrop(frame, BLUE_BORDER)
+    applyInventoryChrome(frame)
     frame:Hide()
 
     if not self._stackSplitHookInstalled and hooksecurefunc then
@@ -1446,7 +1529,7 @@ function Buttons:EnsureBagWindow()
 
     local controls = CreateFrame("Frame", nil, frame)
     controls:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
-    controls:SetWidth(420)
+    controls:SetWidth(bagWindowWidth - 32)
     controls:SetHeight(62)
 
     local bagSlotsToggle = CreateFrame("Button", nil, controls, "UIPanelButtonTemplate")
@@ -1467,7 +1550,7 @@ function Buttons:EnsureBagWindow()
 
     local bagCurrency = controls:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     bagCurrency:SetPoint("TOPLEFT", bagMoney, "BOTTOMLEFT", 0, -2)
-    bagCurrency:SetWidth(400)
+    bagCurrency:SetWidth(bagWindowWidth - 36)
     bagCurrency:SetJustifyH("LEFT")
     bagCurrency:SetJustifyV("TOP")
     bagCurrency:SetText("")
@@ -1488,7 +1571,7 @@ function Buttons:EnsureBagWindow()
 
     local bagSlotRow = CreateFrame("Frame", nil, frame)
     bagSlotRow:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -4)
-    bagSlotRow:SetWidth(420)
+    bagSlotRow:SetWidth(bagWindowWidth - 32)
     bagSlotRow:SetHeight(38)
 
     self.bagSlotButtons = {}
@@ -1517,7 +1600,7 @@ function Buttons:EnsureBagWindow()
     grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -110)
     grid:SetHeight(330)
     grid:EnableMouseWheel(true)
-    applyBlueChromeBackdrop(grid, DIM_BORDER)
+    applyInventoryGridChrome(grid)
 
     local gridContent = CreateFrame("Frame", nil, grid)
     gridContent:SetWidth(contentWidth + (ITEM_GRID_PADDING * 2))
@@ -1552,13 +1635,26 @@ function Buttons:EnsureBagWindow()
     return frame
 end
 
-function Buttons:GetShowState()
+function Buttons:IsFeatureEnabled()
     local cfg = ensureConfig()
-    if not cfg then
-        return false
-    end
+    return cfg and cfg.enabled ~= false and cfg.showBags ~= false or false
+end
+function Buttons:GetShowState()
     local enabled = GPX.db and GPX.db.enabled
-    return enabled and cfg.enabled and cfg.showBags
+    return enabled and self:IsFeatureEnabled()
+end
+
+function Buttons:SetFeatureEnabled(enabled)
+    if InCombatLockdown() then GPX:Print("Change bags and bank after combat."); return false end
+    local cfg=ensureConfig()
+    if not cfg then return false end
+    cfg.enabled=true; cfg.showBags=enabled and true or false
+    self:UpdateAll()
+    if GPX.VisualBar and GPX.VisualBar.UpdateBlizzardBars then GPX.VisualBar:UpdateBlizzardBars() end
+    if self._bankIsOpen and enabled and GPX.db and GPX.db.enabled then
+        self:ToggleBankWindow(true)
+    end
+    return true
 end
 
 function Buttons:ApplyHotkeys()
@@ -1881,7 +1977,8 @@ function Buttons:EnsureBankWindow()
     local frame = CreateFrame("Frame", "WoWXBankWindow", UIParent)
     frame:SetWidth(bankWindowWidth)
     frame:SetHeight(460)
-    frame:SetPoint("CENTER", UIParent, "CENTER", -120, -20)
+    local savedBankPoint = ensureConfig().bankWindowPoint or {anchor="CENTER", relativePoint="CENTER", x=-120, y=-20}
+    frame:SetPoint(savedBankPoint.anchor or "CENTER", UIParent, savedBankPoint.relativePoint or "CENTER", savedBankPoint.x or 0, savedBankPoint.y or 0)
     frame:SetFrameStrata("DIALOG")
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -1891,8 +1988,10 @@ function Buttons:EnsureBankWindow()
     end)
     frame:SetScript("OnDragStop", function(selfFrame)
         selfFrame:StopMovingOrSizing()
+        local anchor, _, relativePoint, x, y = selfFrame:GetPoint(1)
+        ensureConfig().bankWindowPoint = {anchor=anchor, relativePoint=relativePoint, x=x, y=y}
     end)
-    applyBlueChromeBackdrop(frame, BLUE_BORDER)
+    applyInventoryChrome(frame)
     frame:Hide()
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -1904,7 +2003,7 @@ function Buttons:EnsureBankWindow()
 
     local controls = CreateFrame("Frame", nil, frame)
     controls:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
-    controls:SetWidth(420)
+    controls:SetWidth(bankWindowWidth - 32)
     controls:SetHeight(62)
 
     local bankSlotsToggle = CreateFrame("Button", nil, controls, "UIPanelButtonTemplate")
@@ -1950,7 +2049,7 @@ function Buttons:EnsureBankWindow()
 
     local bagSlotRow = CreateFrame("Frame", nil, frame)
     bagSlotRow:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -4)
-    bagSlotRow:SetWidth(420)
+    bagSlotRow:SetWidth(bankWindowWidth - 32)
     bagSlotRow:SetHeight(38)
 
     self.bankBagSlotButtons = {}
@@ -1970,7 +2069,7 @@ function Buttons:EnsureBankWindow()
     grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -110)
     grid:SetHeight(330)
     grid:EnableMouseWheel(true)
-    applyBlueChromeBackdrop(grid, DIM_BORDER)
+    applyInventoryGridChrome(grid)
 
     local gridContent = CreateFrame("Frame", nil, grid)
     gridContent:SetWidth(contentWidth + (ITEM_GRID_PADDING * 2))
@@ -2481,13 +2580,10 @@ function Buttons:Slash(msg)
         return
     end
 
-    if arg == "on" or arg == "enable" or arg == "1" then
-        cfg.enabled = true
-        cfg.showBags = true
-    elseif arg == "off" or arg == "disable" or arg == "0" then
-        cfg.showBags = false
-    elseif arg == "toggle" then
-        cfg.showBags = not (cfg.showBags == true)
+    if arg == "on" or arg == "enable" or arg == "1" or arg == "off" or arg == "disable" or arg == "0" or arg == "toggle" then
+        local enabled = arg == "toggle" and not self:IsFeatureEnabled() or (arg == "on" or arg == "enable" or arg == "1")
+        if self:SetFeatureEnabled(enabled) then GPX:Print("WoWX bags and bank: " .. (enabled and "ON" or "OFF")) end
+        return
     elseif arg == "reset" then
         cfg.point = cloneDefaults().point
         cfg.bagWindowPoint = cloneDefaults().bagWindowPoint
@@ -2584,6 +2680,7 @@ updateFrame:SetScript("OnEvent", function(_, event)
 
     if event == "BANKFRAME_OPENED" then
         GPX.ActionButtons._bankIsOpen = true
+        if not GPX.ActionButtons:GetShowState() then return end
         GPX.ActionButtons._reopenBagAfterBank = GPX.ActionButtons.bagWindow and GPX.ActionButtons.bagWindow:IsShown() or false
         if GPX.ActionButtons.bagWindow and GPX.ActionButtons.bagWindow:IsShown() then
             GPX.ActionButtons.bagWindow:Hide()

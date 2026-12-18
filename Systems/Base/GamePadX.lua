@@ -1311,6 +1311,10 @@ function GPX:GetSystemRegistry()
 end
 
 function GPX:IsSystemEnabled(id)
+    -- These legacy subsystem flags no longer represent optional features.
+    -- Bag ownership and controller mode have their own feature settings.
+    local key = string.lower(tostring(id or ""))
+    if key == "spellgrid" or key == "gamepad" or key == "keyboard" or key == "bags" then return true end
     local registry = self:GetSystemRegistry()
     if registry and registry.IsEnabled then
         return registry:IsEnabled(id)
@@ -4171,7 +4175,11 @@ function GPX:Slash(msg)
     local cmd, rest = msg:match("^(%S+)%s*(.*)")
     cmd = (cmd or ""):lower()
 
-    if cmd == "enable" then
+    if cmd == "map" then
+        if self.DiscoveryMap then self.DiscoveryMap:Slash(rest) else self:Print("Map discoveries require a client restart.") end
+    elseif cmd == "frameprobe" then
+        if self.StartFrameProbe then self:StartFrameProbe() else self:Print("Frame probe is not loaded; restart the client.") end
+    elseif cmd == "enable" then
         self.db.characterOptIn = true
         self.db.enabled = true
         self:ApplyBindings()
@@ -4694,6 +4702,7 @@ function GPX:PrintHelp()
     self:Print("  "..c.."/wowx diagwin"..r.."            Toggle selectable output window")
     self:Print("  "..c.."/wowx diagauto [on|off]"..r.."   Toggle auto diagnostics on login/state changes")
     self:Print("  "..c.."/wowx out [window|toggle|clear|copy]"..r.." Open/copy selectable output mirror")
+    self:Print("  "..c.."/wowx frameprobe"..r.."       Inspect the frame under your mouse after 5 seconds")
     self:Print("  "..c.."/wowx spelldb export"..r.."    Export class/resource/reactive DB into output window")
     self:Print("  "..c.."/wowx spelldb import merge"..r.." Import from output window (merge by profile id)")
     self:Print("  "..c.."/wowx spelldb import replace"..r.." Replace SpellDB profiles from output window")
@@ -5059,3 +5068,83 @@ mainFrame:SetScript("OnEvent", function(self, event, ...)
     end
 end)
 
+
+-- Read-only mouseover inspection for client frames, including mouse-disabled artwork.
+if not GamePadX then return end
+local GPX=GamePadX
+local function describe(frame)
+    if not frame then return "(none)" end
+    local name=frame.GetName and frame:GetName() or nil
+    local kind=frame.GetObjectType and frame:GetObjectType() or "Frame"
+    local shown=frame.IsShown and frame:IsShown() and "shown" or "hidden"
+    local mouse=frame.IsMouseEnabled and frame:IsMouseEnabled() and "mouse on" or "mouse off"
+    return (name or "(unnamed)").." ["..tostring(kind)..", "..shown..", "..mouse.."]"
+end
+function GPX:CaptureFrameProbe()
+    local lines={"Mouseover frame probe (read-only)","", "Mouse focus and parents:"}
+    local focus=GetMouseFocus and GetMouseFocus() or nil
+    local current=focus
+    for depth=0,12 do
+        if not current then break end
+        lines[#lines+1]=string.rep("  ",depth)..describe(current)
+        if not current.GetParent then break end
+        local parent=current:GetParent(); if parent==current then break end; current=parent
+    end
+    if not focus then lines[#lines+1]="(no mouse focus reported)" end
+    local class=self.SettingsUI and self.SettingsUI.GetDetectedResourceClass and self.SettingsUI:GetDetectedResourceClass()
+    local presets=WoWXSystems and WoWXSystems.ResourcePresets
+    local info=class and presets and presets.GetClassArtworkInfo and presets:GetClassArtworkInfo(class)
+    if info then
+        lines[#lines+1]=""; lines[#lines+1]="Class: "..tostring(class)
+        lines[#lines+1]="Known mapping: "..(info.match and info.match.frame or "not verified")
+        lines[#lines+1]="Historical candidate frames (not all belong to this class):"
+        for _,name in ipairs(info.candidates or {}) do
+            local candidate=_G[name]
+            lines[#lines+1]="  "..name..": "..(candidate and describe(candidate) or "not present")
+        end
+    end
+    lines[#lines+1]=""; lines[#lines+1]="Visible CoA/resource frames under cursor (including mouse-disabled):"
+    local count=0
+    if EnumerateFrames and GetCursorPosition then
+        local x,y=GetCursorPosition()
+        local frame=EnumerateFrames()
+        while frame do
+            local name=frame.GetName and frame:GetName() or nil
+            local lower=type(name)=="string" and string.lower(name) or ""
+            if (lower:find("coa",1,true) or lower:find("resource",1,true) or lower:find("solar",1,true))
+                and frame.IsVisible and frame:IsVisible() and frame.GetRect and frame.GetEffectiveScale then
+                local left,bottom,width,height=frame:GetRect()
+                local scale=frame:GetEffectiveScale()
+                if x and y and left and bottom and width and height and scale and scale>0
+                    and x>=left*scale and x<=(left+width)*scale and y>=bottom*scale and y<=(bottom+height)*scale then
+                    count=count+1
+                    if count<=30 then
+                        local parent=frame.GetParent and frame:GetParent() or nil
+                        local parentName=parent and parent.GetName and parent:GetName() or nil
+                        lines[#lines+1]=describe(frame).."; parent="..tostring(parentName or "(unnamed)")
+                    end
+                end
+            end
+            frame=EnumerateFrames(frame)
+        end
+    end
+    if count==0 then lines[#lines+1]="(none found under cursor)" end
+    if count>30 then lines[#lines+1]="(additional matches omitted)" end
+    self:SetOutputWindowLines(lines,"Mouseover Frame Probe",true)
+end
+function GPX:StartFrameProbe()
+    if not self.frameProbeTimer then
+        local timer=CreateFrame("Frame")
+        timer:SetScript("OnUpdate",function(selfTimer,elapsed)
+            selfTimer.remaining=selfTimer.remaining-elapsed
+            if selfTimer.remaining>0 then return end
+            selfTimer:Hide()
+            local ok,err=pcall(function() GPX:CaptureFrameProbe() end)
+            if not ok then GPX:Print("Frame probe failed: "..tostring(err)) end
+        end)
+        self.frameProbeTimer=timer
+    end
+    self.frameProbeTimer.remaining=5
+    self.frameProbeTimer:Show()
+    self:Print("Frame probe: move your mouse over the artwork now; capturing in 5 seconds.")
+end

@@ -125,42 +125,6 @@ local function getAuraStackByID(unit, auraID, filter)
     return scan(mode)
 end
 
-local systemSpecs = {
-    { id = "core", label = "Core Runtime", hint = "Required for all WoWX behavior.", locked = true },
-    { id = "ui", label = "Control Center UI", hint = "Settings and navigation surfaces.", locked = true },
-    { id = "transport", label = "Action Transport", hint = "Click/proxy action execution layer.", locked = true },
-    { id = "gamepad", label = "Gamepad Input", hint = "Controller mappings and mouselook tools." },
-    { id = "keyboard", label = "Keyboard Input", hint = "Keyboard-focused mapping surfaces." },
-    { id = "bags", label = "Bags System", hint = "WoWX bag action button and bag window." },
-    { id = "spellgrid", label = "Spell Grid", hint = "Gridbook and spell-ring assignment surfaces." },
-    { id = "cues", label = "Combat Cues", hint = "Dispel prompts and unit frame cue overlays." },
-
-}
-
-function UI:GetSystemSpecs()
-    return systemSpecs
-end
-
-function UI:ApplySystemToggle(systemId, enabled)
-    if not GPX or not GPX.SetSystemEnabled then
-        return
-    end
-
-    local ok = GPX:SetSystemEnabled(systemId, enabled)
-    if not ok then
-        GPX:Print("Unable to apply system toggle: " .. tostring(systemId))
-        return
-    end
-
-    if systemId == "core" or systemId == "ui" or systemId == "transport" then
-        GPX:Print("System setting saved for " .. tostring(systemId) .. ". Reload recommended for full effect.")
-    else
-        GPX:Print("System " .. tostring(systemId) .. ": " .. (enabled and "enabled" or "disabled"))
-    end
-
-    self:Refresh()
-end
-
 function UI:ScheduleBindingRefresh(delaySeconds)
     if not GPX or not GPX.db then
         return
@@ -203,11 +167,11 @@ function UI:CreateFrame()
     end
 
     local frame = CreateFrame("Frame", "WoWXSettingsFrame", UIParent)
-    frame:SetWidth(930)
+    frame:SetWidth(680)
     frame:SetHeight(720)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
     if screenWidth and screenHeight and screenWidth > 0 and screenHeight > 0 then
-        frame:SetScale(math.min(1, screenWidth / 950, screenHeight / 760))
+        frame:SetScale(math.min(1, screenWidth / 700, screenHeight / 760))
     end
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     frame:SetFrameStrata("DIALOG")
@@ -301,8 +265,18 @@ function UI:CreateFrame()
     tabUnits:SetText("Unit Frames")
     tabUnits:SetScript("OnClick", function() if setTab then setTab("units") end end)
     frame.tabUnits = tabUnits
+    local tabBags = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    tabBags:SetWidth(92); tabBags:SetHeight(22)
+    tabBags:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -260)
+    tabBags:SetText("Bags")
+    tabBags:SetScript("OnClick", function() if setTab then setTab("bags") end end)
+    frame.tabBags = tabBags
+    local tabMap=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate")
+    tabMap:SetWidth(92); tabMap:SetHeight(22); tabMap:SetPoint("TOPLEFT",frame,"TOPLEFT",20,-296)
+    tabMap:SetText("Map"); tabMap:SetScript("OnClick",function() if setTab then setTab("map") end end)
+    frame.tabMap=tabMap
     local unitPanel = CreateFrame("Frame", nil, frame)
-    unitPanel:SetWidth(510); unitPanel:SetHeight(250)
+    unitPanel:SetWidth(510); unitPanel:SetHeight(570)
     unitPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 150, -76)
     createBackdrop(unitPanel, 0.18, 0.3, 0.5, 0.8)
     unitPanel:SetBackdropColor(0.06, 0.08, 0.12, 0.92)
@@ -314,77 +288,186 @@ function UI:CreateFrame()
     unitHint:SetWidth(465); unitHint:SetJustifyH("LEFT")
     unitHint:SetText("Choose which WoWX frames to show. Turn on Layout Edit to drag them; changes to these options require leaving combat.")
     frame.unitButtons = {}
-    for index, spec in ipairs({{key="target",label="Target"},{key="targettarget",label="Target of Target"},{key="focus",label="Focus"}}) do
+    for index, spec in ipairs({{key="player",label="Player"},{key="target",label="Target"},{key="targettarget",label="Target of Target"},{key="focus",label="Focus"},{key="pet",label="Pet"},{key="pettarget",label="Pet Target"}}) do
         local button = CreateFrame("Button", nil, unitPanel, "UIPanelButtonTemplate")
         button:SetWidth(180); button:SetHeight(26)
-        button:SetPoint("TOPLEFT", unitPanel, "TOPLEFT", 14, -82 - (index-1)*38)
+        button:SetPoint("TOPLEFT", unitPanel, "TOPLEFT", index==6 and 220 or 14, index>=5 and -310 or (-82 - (index-1)*38))
         button.unitKey, button.unitLabel = spec.key, spec.label
         button:SetScript("OnClick", function(selfButton)
             local units=GPX.UnitFrames
-            if units and units.SetOtherFrameEnabled then units:SetOtherFrameEnabled(selfButton.unitKey, not units:IsOtherFrameEnabled(selfButton.unitKey)) end
+            if units and selfButton.unitKey == "player" then
+                units:SetEnabled(not units:IsEnabled())
+            elseif units and units.SetOtherFrameEnabled then
+                units:SetOtherFrameEnabled(selfButton.unitKey, not units:IsOtherFrameEnabled(selfButton.unitKey))
+            end
             UI:Refresh()
         end)
         frame.unitButtons[spec.key]=button
         frame.navOrder[#frame.navOrder+1]=button
     end
+    local groupFrames=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    groupFrames:SetWidth(180); groupFrames:SetHeight(26); groupFrames:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",14,-234)
+    groupFrames:SetScript("OnClick",function()
+        local group=GPX.UnitFrames and GPX.UnitFrames.Group
+        if group then group:SetEnabled(not group:IsEnabled()) end
+        UI:Refresh()
+    end)
+    frame.unitGroupFrames=groupFrames; frame.navOrder[#frame.navOrder+1]=groupFrames
+    local ownBuffs=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    ownBuffs:SetWidth(180); ownBuffs:SetHeight(26); ownBuffs:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",14,-272)
+    ownBuffs:SetScript("OnClick",function()
+        local group=GPX.UnitFrames and GPX.UnitFrames.Group
+        if group then group:SetShowOwnBuffs(not group:ShowOwnBuffs()) end
+        UI:Refresh()
+    end)
+    frame.unitOwnBuffs=ownBuffs; frame.navOrder[#frame.navOrder+1]=ownBuffs
+    local rangeStyle=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    rangeStyle:SetWidth(220); rangeStyle:SetHeight(26); rangeStyle:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-272)
+    rangeStyle:SetScript("OnClick",function()
+        local group=GPX.UnitFrames and GPX.UnitFrames.Group
+        if group then group:SetRangeStyle(group:GetRangeStyle()=="fade" and "red" or "fade") end
+        UI:Refresh()
+    end)
+    frame.unitRangeStyle=rangeStyle; frame.navOrder[#frame.navOrder+1]=rangeStyle
+    local levelPosition=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    levelPosition:SetWidth(220); levelPosition:SetHeight(26); levelPosition:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-82)
+    levelPosition:SetScript("OnClick",function()
+        local units=GPX.UnitFrames; if not units then return end
+        local cfg=units:GetConfig(); local nextPosition={left="center",center="right",right="left"}
+        cfg.playerLevelPosition=nextPosition[cfg.playerLevelPosition or cfg.levelPosition or "right"] or "right"
+        units:RefreshBadges(); UI:Refresh()
+    end)
+    frame.unitLevelPosition=levelPosition; frame.navOrder[#frame.navOrder+1]=levelPosition
+    local targetLevel=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    targetLevel:SetWidth(220); targetLevel:SetHeight(26); targetLevel:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-120)
+    targetLevel:SetScript("OnClick",function()
+        local units=GPX.UnitFrames; if not units then return end
+        local cfg=units:GetConfig(); local nextPosition={left="center",center="right",right="left"}
+        cfg.targetLevelPosition=nextPosition[cfg.targetLevelPosition or cfg.levelPosition or "right"] or "right"
+        units:RefreshBadges(); UI:Refresh()
+    end)
+    frame.unitTargetLevelPosition=targetLevel; frame.navOrder[#frame.navOrder+1]=targetLevel
+    local playerDragon=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    playerDragon:SetWidth(220); playerDragon:SetHeight(26); playerDragon:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-158)
+    playerDragon:SetScript("OnClick",function()
+        local units=GPX.UnitFrames; if not units then return end
+        local cfg=units:GetConfig(); cfg.playerDragon=not (cfg.playerDragon==true)
+        units:RefreshBadges(); UI:Refresh()
+    end)
+    frame.unitPlayerDragon=playerDragon; frame.navOrder[#frame.navOrder+1]=playerDragon
+    local targetDragon=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    targetDragon:SetWidth(220); targetDragon:SetHeight(26); targetDragon:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-196)
+    targetDragon:SetScript("OnClick",function()
+        local units=GPX.UnitFrames; if not units then return end
+        local cfg=units:GetConfig(); cfg.targetDragon=cfg.targetDragon==false
+        units:RefreshBadges(); UI:Refresh()
+    end)
+    frame.unitTargetDragon=targetDragon; frame.navOrder[#frame.navOrder+1]=targetDragon
+    local cues=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+    cues:SetWidth(220); cues:SetHeight(26); cues:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",220,-234)
+    cues:SetScript("OnClick",function()
+        if GPX.SetSystemEnabled then GPX:SetSystemEnabled("cues",not GPX:IsSystemEnabled("cues")) end
+        UI:Refresh()
+    end)
+    frame.unitCues=cues; frame.navOrder[#frame.navOrder+1]=cues
 
-    local systemsPanel = CreateFrame("Frame", nil, frame)
-    systemsPanel:SetWidth(214)
-    systemsPanel:SetHeight(540)
-    systemsPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 692, -76)
-    createBackdrop(systemsPanel, 0.18, 0.3, 0.5, 0.8)
-    systemsPanel:SetBackdropColor(0.06, 0.08, 0.12, 0.92)
-
-    local systemsTitle = systemsPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    systemsTitle:SetPoint("TOPLEFT", systemsPanel, "TOPLEFT", 12, -12)
-    systemsTitle:SetText("Systems")
-
-    local systemsHint = systemsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    systemsHint:SetPoint("TOPLEFT", systemsTitle, "BOTTOMLEFT", 0, -6)
-    systemsHint:SetWidth(190)
-    systemsHint:SetJustifyH("LEFT")
-    systemsHint:SetText("Enable or disable WoWX subsystems. Core/UI/Transport are required and locked.")
-
-    local systemsStatus = systemsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    systemsStatus:SetPoint("BOTTOMLEFT", systemsPanel, "BOTTOMLEFT", 12, 12)
-    systemsStatus:SetWidth(190)
-    systemsStatus:SetJustifyH("LEFT")
-    systemsStatus:SetText("")
-
-    frame.systemsPanel = systemsPanel
-    frame.systemsStatus = systemsStatus
-    frame.systemCheckboxes = {}
-
-    local systemTop = -78
-    for index, spec in ipairs(self:GetSystemSpecs()) do
-        local y = systemTop - ((index - 1) * 48)
-
-        local check = CreateFrame("CheckButton", nil, systemsPanel, "UICheckButtonTemplate")
-        check:SetWidth(22)
-        check:SetHeight(22)
-        check:SetPoint("TOPLEFT", systemsPanel, "TOPLEFT", 10, y)
-        check.systemId = spec.id
-        check.locked = spec.locked == true
-
-        local label = systemsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", check, "RIGHT", 6, 0)
-        label:SetText(spec.label)
-        check.label = label
-
-        local hint = systemsPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        hint:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
-        hint:SetWidth(178)
-        hint:SetJustifyH("LEFT")
-        hint:SetText(spec.hint or "")
-        check.hint = hint
-
-        check:SetScript("OnClick", function(btn)
-            UI:ApplySystemToggle(btn.systemId, btn:GetChecked() == 1)
-        end)
-
-        frame.systemCheckboxes[spec.id] = check
-        frame.navOrder[#frame.navOrder + 1] = check
+    -- Appearance controls act on the selected surface and preserve the existing defaults.
+    local appearanceKeys={"player","target","targettarget","focus","pet","pettarget","party","raid"}
+    local appearanceLabels={player="Player",target="Target",targettarget="Target of Target",focus="Focus",pet="Pet",pettarget="Pet Target",party="Party",raid="Raid"}
+    local selected=1
+    local function appearance()
+        local units=GPX.UnitFrames; if not units then return end
+        local key=appearanceKeys[selected]
+        if key=="party" or key=="raid" then
+            local group=units.Group; if not group then return end
+            local cfg=units:GetConfig(); cfg.groupFrames=cfg.groupFrames or {}
+            return cfg.groupFrames,key.."Scale",key.."Alpha",group.containers[key]
+        elseif key=="player" then return units:GetConfig(),"scale","alpha",units.frame
+        else return units:GetOtherFrameSettings(key),"scale","alpha",units:GetOtherFrame(key) end
     end
+    local function button(label,x,y,width,click)
+        local b=CreateFrame("Button",nil,unitPanel,"UIPanelButtonTemplate")
+        b:SetWidth(width); b:SetHeight(26); b:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",x,y)
+        b:SetText(label); b:SetScript("OnClick",click); frame.navOrder[#frame.navOrder+1]=b; return b
+    end
+    local target=button("Frame",14,-356,180,function() selected=selected%#appearanceKeys+1; frame.refreshUnitAppearance() end)
+    local scale=button("Scale",220,-356,220,function(self,mouse)
+        if InCombatLockdown and InCombatLockdown() then GPX:Print("Change unit frames after combat."); return end
+        local cfg,k,_,surface=appearance(); if not cfg then return end
+        local default=(appearanceKeys[selected]=="pet" or appearanceKeys[selected]=="pettarget") and .5 or 1
+        local value=math.max(.3,math.min(1.6,(tonumber(cfg[k]) or default)+(mouse=="RightButton" and -.05 or .05)))
+        cfg[k]=value; if surface then surface:SetScale(value) end; frame.refreshUnitAppearance()
+    end)
+    scale:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local alpha=button("Opacity",220,-392,220,function(self,mouse)
+        if InCombatLockdown and InCombatLockdown() then GPX:Print("Change unit frames after combat."); return end
+        local cfg,_,k,surface=appearance(); if not cfg then return end
+        local value=math.max(.1,math.min(1,(tonumber(cfg[k]) or 1)+(mouse=="RightButton" and -.05 or .05)))
+        cfg[k]=value; if surface then surface:SetAlpha(value) end; frame.refreshUnitAppearance()
+    end)
+    alpha:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local raidDirection=button("Raid groups",14,-428,426,function()
+        local group=GPX.UnitFrames and GPX.UnitFrames.Group
+        if group then
+            local cfg=GPX.UnitFrames:GetConfig().groupFrames or {}
+            if not group:SetRaidDirection(cfg.raidDirection=="down" and "across" or "down") then GPX:Print("Change raid layout after combat.") end
+            frame.refreshUnitAppearance()
+        end
+    end)
+    local raidLinked=button("Link raid groups",14,-466,426,function()
+        local group=GPX.UnitFrames and GPX.UnitFrames.Group
+        if group then
+            local cfg=GPX.UnitFrames:GetConfig().groupFrames or {}
+            if not group:SetRaidLinked(cfg.raidLinked==false) then GPX:Print("Change raid layout after combat.") end
+            frame.refreshUnitAppearance()
+        end
+    end)
+    local hint=unitPanel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT",unitPanel,"TOPLEFT",14,-506); hint:SetWidth(460); hint:SetJustifyH("LEFT")
+    hint:SetText("Select a frame. Left-click to increase scale or opacity; right-click to decrease. Layout Edit shows empty slots for positioning.")
+    frame.refreshUnitAppearance=function()
+        local cfg,scaleKey,alphaKey=appearance()
+        target:SetText("Frame: "..appearanceLabels[appearanceKeys[selected]])
+        scale:SetText("Scale: "..math.floor(((cfg and tonumber(cfg[scaleKey])) or ((appearanceKeys[selected]=="pet" or appearanceKeys[selected]=="pettarget") and .5 or 1))*100+.5).."%  (+ / -)")
+        alpha:SetText("Opacity: "..math.floor(((cfg and tonumber(cfg[alphaKey])) or 1)*100+.5).."%  (+ / -)")
+        local units=GPX.UnitFrames; local groupCfg=units and units:GetConfig().groupFrames
+        raidDirection:SetText("Raid groups: "..(groupCfg and groupCfg.raidDirection=="down" and "Down" or "Across"))
+        raidLinked:SetText("Link raid groups: "..(groupCfg and groupCfg.raidLinked==false and "Off" or "On"))
+    end
+
+    local bagsPanel=CreateFrame("Frame",nil,frame)
+    bagsPanel:SetWidth(510); bagsPanel:SetHeight(160); bagsPanel:SetPoint("TOPLEFT",frame,"TOPLEFT",150,-76)
+    createBackdrop(bagsPanel,0.18,0.3,0.5,0.8); bagsPanel:SetBackdropColor(0.06,0.08,0.12,0.92)
+    local bagsTitle=bagsPanel:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    bagsTitle:SetPoint("TOPLEFT",bagsPanel,"TOPLEFT",14,-14); bagsTitle:SetText("Bags & Bank")
+    local bagsHint=bagsPanel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    bagsHint:SetPoint("TOPLEFT",bagsPanel,"TOPLEFT",14,-42); bagsHint:SetWidth(470); bagsHint:SetJustifyH("LEFT")
+    bagsHint:SetText("Choose WoWX bags and bank or the client displays. Change this outside combat.")
+    local bagsToggle=CreateFrame("Button",nil,bagsPanel,"UIPanelButtonTemplate")
+    bagsToggle:SetWidth(210); bagsToggle:SetHeight(26); bagsToggle:SetPoint("TOPLEFT",bagsPanel,"TOPLEFT",14,-80)
+    bagsToggle:SetScript("OnClick",function()
+        local bags=GPX.ActionButtons
+        if bags and bags.SetFeatureEnabled then bags:SetFeatureEnabled(not bags:IsFeatureEnabled()) end
+        UI:Refresh()
+    end)
+    frame.bagsPanel,frame.bagsToggle=bagsPanel,bagsToggle; frame.navOrder[#frame.navOrder+1]=bagsToggle
+
+    local mapPanel=CreateFrame("Frame",nil,frame)
+    mapPanel:SetWidth(510); mapPanel:SetHeight(190); mapPanel:SetPoint("TOPLEFT",frame,"TOPLEFT",150,-76)
+    createBackdrop(mapPanel,0.18,0.3,0.5,0.8); mapPanel:SetBackdropColor(0.06,0.08,0.12,0.92)
+    local mapTitle=mapPanel:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    mapTitle:SetPoint("TOPLEFT",mapPanel,"TOPLEFT",14,-14); mapTitle:SetText("World Map Discoveries")
+    local mapHint=mapPanel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    mapHint:SetPoint("TOPLEFT",mapPanel,"TOPLEFT",14,-42); mapHint:SetWidth(470); mapHint:SetJustifyH("LEFT")
+    mapHint:SetText("Remember recognized resources you loot and show approximate locations on your world map. /wowx map mark <name> saves your current location.")
+    local mapRecord=CreateFrame("Button",nil,mapPanel,"UIPanelButtonTemplate")
+    mapRecord:SetWidth(210); mapRecord:SetHeight(26); mapRecord:SetPoint("TOPLEFT",mapPanel,"TOPLEFT",14,-96)
+    mapRecord:SetScript("OnClick",function() local m=GPX.DiscoveryMap; if m then local c=m:GetConfig(); c.record=c.record==false; UI:Refresh() end end)
+    local mapPins=CreateFrame("Button",nil,mapPanel,"UIPanelButtonTemplate")
+    mapPins:SetWidth(210); mapPins:SetHeight(26); mapPins:SetPoint("LEFT",mapRecord,"RIGHT",12,0)
+    mapPins:SetScript("OnClick",function() local m=GPX.DiscoveryMap; if m then local c=m:GetConfig(); c.showPins=c.showPins==false; m:Refresh(); UI:Refresh() end end)
+    frame.mapPanel,frame.mapRecord,frame.mapPins=mapPanel,mapRecord,mapPins
+    frame.navOrder[#frame.navOrder+1]=mapRecord; frame.navOrder[#frame.navOrder+1]=mapPins
 
     local statusPanel = CreateFrame("Frame", nil, frame)
     statusPanel:SetWidth(510)
@@ -486,7 +569,7 @@ function UI:CreateFrame()
     profileHint:SetPoint("TOPLEFT", profileTitle, "BOTTOMLEFT", 0, -6)
     profileHint:SetWidth(480)
     profileHint:SetJustifyH("LEFT")
-    profileHint:SetText("Layout profiles save sizing and placement. Class definitions are shared; each character chooses its own profile.")
+    profileHint:SetText("Save captures the current positions, sizes, and opacity. Select a profile and press Load to apply it; press Save again after moving things.")
 
     local profileNameLabel = profilePanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     profileNameLabel:SetPoint("TOPLEFT", profileHint, "BOTTOMLEFT", 0, -14)
@@ -1254,6 +1337,22 @@ function UI:CreateFrame()
     addHelp(nativeChainButton, "Attach Chain", "On: attach the client's Oath Chain below the WoWX player frame. Off: hide the client chain and show WoWX's Oath display instead. Requires the WoWX player frame.")
     frame.nativeChainButton = nativeChainButton
     frame.navOrder[#frame.navOrder + 1] = nativeChainButton
+    local resourceDisplayButton = CreateFrame("Button", nil, classesPanel, "UIPanelButtonTemplate")
+    resourceDisplayButton:SetWidth(140); resourceDisplayButton:SetHeight(22)
+    place(resourceDisplayButton, classesPanel, 325, -355)
+    resourceDisplayButton:SetScript("OnClick", function()
+        local units = GPX.UnitFrames
+        local token=resourceDisplayButton.classToken
+        if token and units and units.SetResourceDisplayMode then
+            local nextMode = units:GetResourceDisplayMode(token) == "wowx" and "client" or "wowx"
+            units:SetResourceDisplayMode(token, nextMode)
+            UI:RefreshClassesPanel()
+        end
+    end)
+    addHelp(resourceDisplayButton, "Resource Display", "Choose the WoWX player-frame resource or the client artwork for this character. Requires the matching configured resource and player frame.")
+    resourceDisplayButton:Hide()
+    frame.resourceDisplayButton = resourceDisplayButton
+    frame.navOrder[#frame.navOrder + 1] = resourceDisplayButton
     classAddHint:Hide()
     local applyClassButton = CreateFrame("Button", nil, classesPanel, "UIPanelButtonTemplate")
     applyClassButton:SetWidth(130); applyClassButton:SetHeight(22)
@@ -1277,6 +1376,8 @@ function UI:CreateFrame()
         local showClasses = tab == "classes"
         local showController = tab == "controller"
         local showUnits = tab == "units"
+        local showBags = tab == "bags"
+        local showMap = tab == "map"
 
         if showGeneral then
             bindingPanel:ClearAllPoints()
@@ -1308,7 +1409,8 @@ function UI:CreateFrame()
         SetFrameShown(classesPanel, showClasses)
         SetFrameShown(frame.classesScroll, showClasses)
         SetFrameShown(unitPanel, showUnits)
-        SetFrameShown(systemsPanel, true)
+        SetFrameShown(bagsPanel, showBags)
+        SetFrameShown(mapPanel, showMap)
         if showClasses then
             local detected = UI:EnsureDetectedResourceProfile()
             if detected and not UI.hasOpenedClasses then UI.selectedClassProfileId = detected end
@@ -1322,40 +1424,37 @@ function UI:CreateFrame()
             frame.tabController:SetText(showController and "Keybinds *" or "Keybinds")
         end
         frame.tabUnits:SetText(showUnits and "Unit Frames *" or "Unit Frames")
+        frame.tabBags:SetText(showBags and "Bags *" or "Bags")
+        frame.tabMap:SetText(showMap and "Map *" or "Map")
     end
 
     frame.buttons = {}
+    frame.barOptions = {}
     local specs = {
-        { key = "init", label = "Init Wizard", x = 14, y = -42, width = 116, click = function() GPX:OpenSetupWizard("init") end },
-        { key = "recal", label = "Recalibrate", x = 140, y = -42, width = 116, click = function() GPX:OpenSetupWizard("recal") end },
-        { key = "toggleMode", label = "Enable / Disable", x = 266, y = -42, width = 140, click = function() GPX:Slash(GPX.db.enabled and "disable" or "enable") UI:Refresh() end },
-        { key = "toggleBar", label = "Show / Hide Bar", x = 14, y = -82, width = 116, click = function() if GPX.VisualBar then GPX.VisualBar:Slash("toggle") end UI:Refresh() end },
-        { key = "lockBar", label = "Layout Edit", x = 140, y = -82, width = 116, click = function() if GPX.VisualBar then GPX.VisualBar:Slash(GPX.db.ui.visualBar.locked and "unlock" or "lock") end UI:Refresh() end },
-        { key = "resetBar", label = "Reset Bar", x = 266, y = -82, width = 140, click = function() if GPX.VisualBar then GPX.VisualBar:Slash("reset") end UI:Refresh() end },
-        { key = "toggleMinimap", label = "Minimap Button", x = 14, y = -122, width = 116, click = function() if GPX.MinimapButton then GPX.MinimapButton:Toggle() end UI:Refresh() end },
-        { key = "reload", label = "Reapply Binds", x = 140, y = -122, width = 116, click = function() GPX:ClearBindings() GPX:ApplyBindings() UI:Refresh() end },
-        { key = "focusBar", label = "Focus Bar", x = 266, y = -122, width = 140, click = function() if GPX.UIMode then GPX.UIMode:Enter("bar", { returnContext = "settings" }) end end },
-        { key = "spellbook", label = "Open Spellbook", x = 14, y = -162, width = 116, click = function() if GPX.SpellbookUI then GPX.SpellbookUI:Open(nil, "settings") end end },
-        { key = "menuNav", label = "Menu Navigator", x = 140, y = -162, width = 140, click = function() GPX:OpenMenuNav("settings") end },
-        { key = "buttonEdit", label = "Button Edit", x = 290, y = -162, width = 116, click = function() if GPX.VisualBar then GPX.VisualBar:Slash((GPX.db.ui.visualBar.buttonLocked ~= false) and "buttonunlock" or "buttonlock") end UI:Refresh() end },
-        { key = "gridbook", label = "Open Gridbook", x = 14, y = -202, width = 116, click = function() GPX:Slash("gridbook") end },
-        { key = "toggleBags", label = "WoWX Bags", x = 140, y = -202, width = 116, click = function() if GPX.ActionButtons and GPX.ActionButtons.Slash then GPX.ActionButtons:Slash("toggle") end UI:Refresh() end },
-        { key = "layoutProfiles", label = "Layout Profiles", x = 14, y = -242, width = 116, click = function() if setTab then setTab("profiles") end end },
-        { key = "playerFrame", label = "Player Frame", x = 140, y = -242, width = 140, click = function()
-            if GPX.UnitFrames then GPX.UnitFrames:SetEnabled(not GPX.UnitFrames:IsEnabled()) end
-            UI:Refresh()
-        end },
-        { key = "close", label = "Close", x = 290, y = -242, width = 116, click = function() frame:Hide() end },
+        { key = "toggleMode", label = "WoWX", click = function() GPX:Slash(GPX.db.enabled and "disable" or "enable") UI:Refresh() end },
+        { key = "lockBar", label = "Layout Edit", click = function() if GPX.VisualBar then GPX.VisualBar:Slash((GPX.db.ui.visualBar.locked ~= false) and "unlock" or "lock") end UI:Refresh() end },
+        { key = "buttonEdit", label = "Button Lock", click = function() if GPX.VisualBar then GPX.VisualBar:Slash((GPX.db.ui.visualBar.buttonLocked ~= false) and "buttonunlock" or "buttonlock") end UI:Refresh() end },
+        { key = "resetBar", label = "Reset Action Bar", click = function() if GPX.VisualBar then GPX.VisualBar:Slash("reset") end UI:Refresh() end },
+        { key = "toggleProgress", label = "XP/Rep Bar", option = true, click = function() if GPX.VisualBar then GPX.VisualBar:Slash("progress") end UI:Refresh() end },
+        { key = "layoutProfiles", label = "Layout Profiles", click = function() if setTab then setTab("profiles") end end },
+        { key = "spellbook", label = "Spell Grid", click = function() if GPX.SpellbookUI then GPX.SpellbookUI:Open(nil, "settings") end end },
+        { key = "focusBar", label = "Focus Bar", click = function() if GPX.UIMode then GPX.UIMode:Enter("bar", { returnContext = "settings" }) end end },
+        { key = "menuNav", label = "Menu Navigator", click = function() GPX:OpenMenuNav("settings") end },
+        { key = "init", label = "Setup Wizard", click = function() GPX:OpenSetupWizard("init") end },
+        { key = "recal", label = "Recalibrate", click = function() GPX:OpenSetupWizard("recal") end },
+        { key = "reload", label = "Reapply Binds", click = function() GPX:ClearBindings() GPX:ApplyBindings() UI:Refresh() end },
+        { key = "toggleMinimap", label = "Minimap Button", click = function() if GPX.MinimapButton then GPX.MinimapButton:Toggle() end UI:Refresh() end },
     }
 
-    for _, spec in ipairs(specs) do
+    for index, spec in ipairs(specs) do
         local button = CreateFrame("Button", nil, actionPanel, "UIPanelButtonTemplate")
-        button:SetWidth(spec.width)
+        button:SetWidth(154)
         button:SetHeight(30)
-        button:SetPoint("TOPLEFT", actionPanel, "TOPLEFT", spec.x, spec.y)
+        button:SetPoint("TOPLEFT", actionPanel, "TOPLEFT", 14 + ((index-1)%3)*164, -42 - math.floor((index-1)/3)*40)
         button:SetText(spec.label)
         button:SetScript("OnClick", spec.click)
         frame.buttons[spec.key] = button
+        if spec.option then frame.barOptions[spec.key] = button end
         frame.navOrder[#frame.navOrder + 1] = button
     end
 
@@ -1454,6 +1553,7 @@ function UI:CreateFrame()
                 local name = UI.frame and UI.frame.profileNameBox and UI.frame.profileNameBox:GetText() or nil
                 if GPX.VisualBar and GPX.VisualBar.SaveLayoutProfile then
                     GPX.VisualBar:SaveLayoutProfile(name)
+                    GPX:Print("Layout profile saved: "..GPX.VisualBar:GetLayoutProfileName())
                     UI:Refresh()
                 end
             end)
@@ -1462,7 +1562,7 @@ function UI:CreateFrame()
             frame.profileButtons.loadProfile:SetScript("OnClick", function()
                 local name = UI.frame and UI.frame.profileNameBox and UI.frame.profileNameBox:GetText() or nil
                 if GPX.VisualBar and GPX.VisualBar.ApplyLayoutProfile then
-                    GPX.VisualBar:ApplyLayoutProfile(name)
+                    if GPX.VisualBar:ApplyLayoutProfile(name) then GPX:Print("Layout profile loaded: "..GPX.VisualBar:GetLayoutProfileName()) end
                     UI:Refresh()
                 end
             end)
@@ -1472,6 +1572,7 @@ function UI:CreateFrame()
                 local name = UI.frame and UI.frame.profileNameBox and UI.frame.profileNameBox:GetText() or nil
                 if GPX.VisualBar and GPX.VisualBar.SaveLayoutProfile then
                     GPX.VisualBar:SaveLayoutProfile(name)
+                    GPX:Print("Layout profile saved: "..GPX.VisualBar:GetLayoutProfileName())
                     UI:Refresh()
                 end
             end)
@@ -1620,22 +1721,6 @@ function UI:CreateFrame()
         frame.navOrder[#frame.navOrder + 1] = frame.spellDBShareButtons.loadOutput
     end
 
-    frame.barOptions = {}
-    local optionSpecs = {
-        { key = "toggleProgress", label = "XP/Rep Bar", x = 266, y = -202, width = 140, click = function() if GPX.VisualBar then GPX.VisualBar:Slash("progress") end UI:Refresh() end },
-    }
-
-    for _, spec in ipairs(optionSpecs) do
-        local button = CreateFrame("Button", nil, actionPanel, "UIPanelButtonTemplate")
-        button:SetWidth(spec.width or 104)
-        button:SetHeight(30)
-        button:SetPoint("TOPLEFT", actionPanel, "TOPLEFT", spec.x, spec.y or -202)
-        button:SetText(spec.label)
-        button:SetScript("OnClick", spec.click)
-        frame.barOptions[spec.key] = button
-        frame.navOrder[#frame.navOrder + 1] = button
-    end
-
     frame.mappingButtons = {}
     local mappingFields = {
         { field = "jump", label = "Confirm / Jump" },
@@ -1700,6 +1785,8 @@ function UI:CreateFrame()
     self.frame.navOrder[#self.frame.navOrder + 1] = tabClasses
     self.frame.navOrder[#self.frame.navOrder + 1] = tabController
     self.frame.navOrder[#self.frame.navOrder + 1] = tabUnits
+    self.frame.navOrder[#self.frame.navOrder + 1] = tabBags
+    self.frame.navOrder[#self.frame.navOrder + 1] = tabMap
     setTab("general")
 
     if GPX.UIMode then
@@ -1818,46 +1905,6 @@ function UI:RefreshUtilityButtons()
         if self.frame.barOptions.toggleProgress then
             self.frame.barOptions.toggleProgress:SetText((cfg.showProgress ~= false) and "XP/Rep: On" or "XP/Rep: Off")
         end
-    end
-end
-
-function UI:RefreshSystemsPanel()
-    if not self.frame or not self.frame.systemCheckboxes then
-        return
-    end
-
-    local enabledCount = 0
-    local totalCount = 0
-
-    for _, spec in ipairs(self:GetSystemSpecs()) do
-        local check = self.frame.systemCheckboxes[spec.id]
-        if check then
-            local enabled = GPX:IsSystemEnabled(spec.id)
-            check:SetChecked(enabled and 1 or nil)
-
-            totalCount = totalCount + 1
-            if enabled then
-                enabledCount = enabledCount + 1
-            end
-
-            if check.locked then
-                check:Disable()
-                check:SetAlpha(0.75)
-                if check.label then
-                    check.label:SetText(spec.label .. " (required)")
-                end
-            else
-                check:Enable()
-                check:SetAlpha(1.0)
-                if check.label then
-                    check.label:SetText(spec.label)
-                end
-            end
-        end
-    end
-
-    if self.frame.systemsStatus then
-        self.frame.systemsStatus:SetText("Enabled systems: " .. tostring(enabledCount) .. "/" .. tostring(totalCount))
     end
 end
 
@@ -2581,6 +2628,24 @@ function UI:GetCurrentSpecText()
 end
 
 function UI:RefreshClassesPanel()
+    if self.frame and self.frame.resourceDisplayButton then
+        local units = GPX.UnitFrames
+        local active = GPX.GetActiveClassProfile and GPX:GetActiveClassProfile()
+        local selected = self.GetSelectedClassProfileId and self:GetSelectedClassProfileId()
+        local detected = self.GetDetectedResourceClass and self:GetDetectedResourceClass()
+        local token=active and active.classToken
+        local matched=(token=="REAPER" and units and units.HasReaperSoulResource and units:HasReaperSoulResource(active) and _G.CoAResourceSegmentBar)
+            or (token=="SUNCLERIC" and units and units.HasSunClericSolarResource and units:HasSunClericSolarResource(active))
+        local available = matched and units:IsEnabled() and detected==token and selected==GPX:GetActiveClassProfileId()
+        if available then
+            self.frame.resourceDisplayButton.classToken=token
+            self.frame.resourceDisplayButton:SetText(units:GetResourceDisplayMode(token) == "client" and "Display: Client" or "Display: WoWX")
+            self.frame.resourceDisplayButton:Show()
+        else
+            self.frame.resourceDisplayButton.classToken=nil
+            self.frame.resourceDisplayButton:Hide()
+        end
+    end
     if self.frame and self.frame.nativeChainButton then
         local units = GPX.UnitFrames
         local active = GPX.GetActiveClassProfile and GPX:GetActiveClassProfile()
@@ -3202,6 +3267,9 @@ function UI:Refresh()
 
     self.frame.statusText:SetText(self:BuildStatusText())
     self.frame.bindingText:SetText(self:BuildBindingSummary())
+    if self.frame.buttons and self.frame.buttons.toggleMode then
+        self.frame.buttons.toggleMode:SetText((GPX.db and GPX.db.enabled) and "WoWX: On" or "WoWX: Off")
+    end
     if self.frame.buttons and self.frame.buttons.lockBar and GPX.db and GPX.db.ui and GPX.db.ui.visualBar then
         self.frame.buttons.lockBar:SetText((GPX.db.ui.visualBar.locked ~= false) and "Layout Edit: Off" or "Layout Edit: On")
     end
@@ -3214,8 +3282,32 @@ function UI:Refresh()
     end
     if self.frame.unitButtons and GPX.UnitFrames and GPX.UnitFrames.IsOtherFrameEnabled then
         for key, button in pairs(self.frame.unitButtons) do
-            button:SetText(button.unitLabel .. (GPX.UnitFrames:IsOtherFrameEnabled(key) and ": On" or ": Off"))
+            local enabled = key == "player" and GPX.UnitFrames:IsEnabled()
+                or key ~= "player" and GPX.UnitFrames:IsOtherFrameEnabled(key)
+            button:SetText(button.unitLabel .. (enabled and ": On" or ": Off"))
         end
+    end
+    if self.frame.unitLevelPosition and GPX.UnitFrames then
+        local cfg=GPX.UnitFrames:GetConfig()
+        local playerPosition=cfg.playerLevelPosition or cfg.levelPosition or "right"
+        local targetPosition=cfg.targetLevelPosition or cfg.levelPosition or "right"
+        self.frame.unitLevelPosition:SetText("Player Level: "..playerPosition:gsub("^%l",string.upper))
+        self.frame.unitTargetLevelPosition:SetText("Target Level: "..targetPosition:gsub("^%l",string.upper))
+        self.frame.unitPlayerDragon:SetText("Player Dragon: "..(cfg.playerDragon and "On" or "Off"))
+        self.frame.unitTargetDragon:SetText("Target Dragon: "..(cfg.targetDragon~=false and "On" or "Off"))
+        self.frame.unitCues:SetText("Combat Cues: "..(GPX:IsSystemEnabled("cues") and "On" or "Off"))
+        if self.frame.refreshUnitAppearance then self.frame.refreshUnitAppearance() end
+        if self.frame.unitGroupFrames and GPX.UnitFrames.Group then self.frame.unitGroupFrames:SetText("Party & Raid: "..(GPX.UnitFrames.Group:IsEnabled() and "On" or "Off")) end
+        if self.frame.unitOwnBuffs and GPX.UnitFrames.Group then self.frame.unitOwnBuffs:SetText("My Group Buffs: "..(GPX.UnitFrames.Group:ShowOwnBuffs() and "On" or "Off")) end
+        if self.frame.unitRangeStyle and GPX.UnitFrames.Group then self.frame.unitRangeStyle:SetText("Out of Range: "..(GPX.UnitFrames.Group:GetRangeStyle()=="red" and "Red" or "Fade")) end
+    end
+    if self.frame.bagsToggle and GPX.ActionButtons then
+        self.frame.bagsToggle:SetText("WoWX Bags & Bank: "..(GPX.ActionButtons:IsFeatureEnabled() and "On" or "Off"))
+    end
+    if self.frame.mapRecord and GPX.DiscoveryMap then
+        local cfg=GPX.DiscoveryMap:GetConfig()
+        self.frame.mapRecord:SetText("Record Finds: "..(cfg.record~=false and "On" or "Off"))
+        self.frame.mapPins:SetText("World Map Pins: "..(cfg.showPins~=false and "On" or "Off"))
     end
     if self.frame.buttons and self.frame.buttons.toggleBags and GPX.db and GPX.db.ui and GPX.db.ui.actionButtons then
         local cfg = GPX.db.ui.actionButtons
@@ -3229,7 +3321,6 @@ function UI:Refresh()
         end
     end
     self:RefreshUtilityButtons()
-    self:RefreshSystemsPanel()
     self:RefreshProfilePanel()
     self:RefreshClassesPanel()
     self:RefreshMappingButtons()
