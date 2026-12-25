@@ -2,7 +2,19 @@
 
 For this project's future-work list see `AGENDA.md`; for the cross-project agenda see `../PROJECT_AGENDA.md` in the shared workspace when available. Future chats should check the current user priority before starting work.
 
+## Current CoA checkout location
+
+The user chose `D:\Games\ascension-live\ascension-live\Interface\AddOns\WoWX` as the working Git checkout for the CoA fork. Make CoA changes there so they are present in the installed addon. The Forever fork remains in its own game addon directory. Check each checkout's status before editing; the previous CoA checkout under Forever is a historical copy, not the primary working location.
+
+## Controller labels and inventory scrolling (unverified in game)
+
+Controller glyphs and fallback badges now share the high-level key overlay, above the cooldown and rounded slot stroke, and are inset within the action icon. Bag and bank grids have a visible slider when content exceeds the viewport; wheel and slider positions are synchronized. Verify PS5, Xbox, and other glyphs on occupied and empty buttons, and verify bag and bank scroll range, slider dragging, resizing, and item interaction on the CoA client. No action binding transport changed.
+
+Controller navigation currently covers WoWX settings, bar, spellbook, and menu launcher; it does not navigate bag/bank slots, NPC quest dialogs, or loot rolls. The current UIMode uses override bindings and programmatic clicks, so do not claim combat or protected-frame support without an in-client secure-input design and tests.
+
 ## CoA pet bar combat visibility (unverified in game)
+
+A follow-up fixed the likely cause of an empty pet outline outside Layout Edit: the decorative shell was parented to UIParent, independently of the secure pet host. The pet shell now inherits the host's secure visibility. General has an enabled-by-default Pet Bar toggle; Layout Edit still exposes the placement even when disabled. Changes are out-of-combat only. The locally installed 3.3.5 ElvUI uses the same pet/vehicle/bonus-bar visibility condition; temporary encounter controls and combat transitions still require real-client verification.
 
 A Tinker reported the pet action bar disappearing in combat. The old detached host was hidden without visible pet buttons and its layout/visibility refresh was deferred during combat, so a combat summon could not reveal it. The host now uses a secure visibility driver (`[pet,novehicleui,nobonusbar:5] show; hide`, matching the installed 3.3.5 ElvUI pattern), and all native pet buttons are attached before combat. Pet events refresh the layout out of combat; combat layout changes remain deferred. Installed in both local CoA client addon folders. Verify the Tinker summon before and during combat, action use, dismissal, vehicle transitions, and protected-action errors; the exact observed cause and custom summon compatibility remain unconfirmed.
 

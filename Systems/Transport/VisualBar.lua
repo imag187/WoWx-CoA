@@ -842,7 +842,8 @@ local function updateShellAroundButtons(ownerFrame, buttonList, insetX, insetY)
     end
 
     if not ownerFrame._wowxShell then
-        local shell = CreateFrame("Frame", nil, UIParent)
+        -- Inherit secure pet host visibility, including changes during combat.
+        local shell = CreateFrame("Frame", nil, ownerFrame == Bar.petHostFrame and ownerFrame or UIParent)
         shell:SetFrameStrata("LOW")
         createBackdrop(shell, 0.18, 0.24, 0.3, 0.7)
         shell:EnableMouse(true)
@@ -879,7 +880,7 @@ local function updateShellAroundButtons(ownerFrame, buttonList, insetX, insetY)
     ownerFrame._wowxShell:ClearAllPoints()
     ownerFrame._wowxShell:SetPoint("TOPLEFT", firstAnchor or firstButton, "TOPLEFT", -(insetX or 6), insetY or 6)
     ownerFrame._wowxShell:SetPoint("BOTTOMRIGHT", lastAnchor or lastButton, "BOTTOMRIGHT", insetX or 6, -(insetY or 6))
-    ownerFrame._wowxShell:SetAlpha(ownerFrame:GetAlpha() or 1.0)
+    ownerFrame._wowxShell:SetAlpha(ownerFrame == Bar.petHostFrame and 1 or (ownerFrame:GetAlpha() or 1.0))
     ownerFrame._wowxShell:Show()
 end
 
@@ -2623,7 +2624,9 @@ function Bar:UpdateDetachedClassBars()
     end
 
     local petFrame = self:GetDetachedPetFrame()
-    if petFrame and show then
+    local editingPet = not self:IsLayoutEditLocked()
+    local petEnabled = ensureVisualBarConfig().showPetBar ~= false
+    if petFrame and show and (petEnabled or editingPet) then
         local petButtons = {}
         for index = 1, 12 do
             local button = _G["PetActionButton" .. index]
@@ -2638,7 +2641,7 @@ function Bar:UpdateDetachedClassBars()
             button:Show()
             button:SetAlpha(1.0)
         end
-        local editing = not self:IsLayoutEditLocked()
+        local editing = editingPet
         ensureFrameChrome(petFrame)
         hideAuxPlaceholderButtons(petFrame, "pet")
         local point = self:GetStoredPetPosition()
@@ -2811,7 +2814,14 @@ function Bar:ToggleKeepStanceBar()
 end
 
 function Bar:ToggleKeepPetBar()
-    GPX:Print("Pet bar is kept active and detached automatically.")
+    if InCombatLockdown() then
+        GPX:Print("Change the pet bar setting after combat.")
+        return
+    end
+    local config = ensureVisualBarConfig()
+    config.showPetBar = config.showPetBar == false
+    self:UpdateAll()
+    GPX:Print(config.showPetBar and "Pet bar enabled." or "Pet bar disabled.")
 end
 
 function Bar:AdjustAuxScale(kind, delta)
@@ -3819,16 +3829,16 @@ function Bar:CreateFrame()
         local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
         cooldown:SetAllPoints(icon)
         button.slotBorder.rounded:SetFrameLevel(cooldown:GetFrameLevel() + 1)
-        keyOverlay:SetFrameLevel(cooldown:GetFrameLevel() + 1)
+        keyOverlay:SetFrameLevel(button.slotBorder.rounded:GetFrameLevel() + 2)
 
-        local controllerIcon = button:CreateTexture(nil, "OVERLAY")
+        local controllerIcon = keyOverlay:CreateTexture(nil, "OVERLAY")
         controllerIcon:SetWidth(20)
         controllerIcon:SetHeight(20)
-        controllerIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -6, 8)
+        controllerIcon:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -4, 4)
         controllerIcon:SetTexCoord(0, 1, 0, 1)
         controllerIcon:Hide()
 
-        local controllerBadge = button:CreateTexture(nil, "OVERLAY")
+        local controllerBadge = keyOverlay:CreateTexture(nil, "ARTWORK")
         controllerBadge:SetWidth(20)
         controllerBadge:SetHeight(20)
         controllerBadge:SetPoint("CENTER", controllerIcon, "CENTER", 0, 0)
@@ -3836,7 +3846,7 @@ function Bar:CreateFrame()
         controllerBadge:SetVertexColor(0.02, 0.02, 0.02, 0.95)
         controllerBadge:Hide()
 
-        local controllerBadgeText = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local controllerBadgeText = keyOverlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         controllerBadgeText:SetPoint("CENTER", controllerBadge, "CENTER", 0, 0)
         controllerBadgeText:SetJustifyH("CENTER")
         controllerBadgeText:SetTextColor(1.0, 1.0, 1.0)

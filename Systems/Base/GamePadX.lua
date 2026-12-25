@@ -213,6 +213,7 @@ GPX.defaults = {
             keepMicroMenu = true,
             keepStanceBar = true,
             keepPetBar = true,
+            showPetBar = true,
             showBagBar = true,
             showProgress = true,
             progressLocked = true,

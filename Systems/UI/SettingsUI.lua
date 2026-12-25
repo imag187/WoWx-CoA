@@ -1436,6 +1436,7 @@ function UI:CreateFrame()
         { key = "buttonEdit", label = "Button Lock", click = function() if GPX.VisualBar then GPX.VisualBar:Slash((GPX.db.ui.visualBar.buttonLocked ~= false) and "buttonunlock" or "buttonlock") end UI:Refresh() end },
         { key = "resetBar", label = "Reset Action Bar", click = function() if GPX.VisualBar then GPX.VisualBar:Slash("reset") end UI:Refresh() end },
         { key = "toggleProgress", label = "XP/Rep Bar", option = true, click = function() if GPX.VisualBar then GPX.VisualBar:Slash("progress") end UI:Refresh() end },
+        { key = "togglePet", label = "Pet Bar", option = true, click = function() if GPX.VisualBar then GPX.VisualBar:ToggleKeepPetBar() end UI:Refresh() end },
         { key = "layoutProfiles", label = "Layout Profiles", click = function() if setTab then setTab("profiles") end end },
         { key = "spellbook", label = "Spell Grid", click = function() if GPX.SpellbookUI then GPX.SpellbookUI:Open(nil, "settings") end end },
         { key = "focusBar", label = "Focus Bar", click = function() if GPX.UIMode then GPX.UIMode:Enter("bar", { returnContext = "settings" }) end end },
@@ -1904,6 +1905,9 @@ function UI:RefreshUtilityButtons()
         end
         if self.frame.barOptions.toggleProgress then
             self.frame.barOptions.toggleProgress:SetText((cfg.showProgress ~= false) and "XP/Rep: On" or "XP/Rep: Off")
+        end
+        if self.frame.barOptions.togglePet then
+            self.frame.barOptions.togglePet:SetText((cfg.showPetBar ~= false) and "Pet Bar: On" or "Pet Bar: Off")
         end
     end
 end

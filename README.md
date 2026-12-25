@@ -4,7 +4,7 @@ WoWX is a WotLK 3.3.5a addon aimed at couch play, reduced-button control surface
 
 ## CoA installation
 
-Extract the release ZIP into your client's `Interface/AddOns` folder so that `Interface/AddOns/WoWX/WoWX.toc` exists. Restart the client, enable WoWX in the AddOns list, and use `/wowx enable` in game to activate it for your character. Open `/wowx config` to configure the bar, mappings, and optional unit frames. Controller buttons must be mapped to keyboard keys by an external mapper; this client does not provide native controller input to WoWX.
+Download the installable `WoWX-*.zip` release asset (not GitHub’s automatically generated Source code ZIP). Extract it into your client’s `Interface/AddOns` folder so that `Interface/AddOns/WoWX/WoWX.toc` exists. If your extraction app creates an extra folder named after the ZIP, move the `WoWX` folder inside it directly into `AddOns`. Restart the client, enable WoWX in the AddOns list, and use `/wowx enable` in game to activate it for your character. Open `/wowx config` to configure the bar, mappings, and optional unit frames. Controller buttons must be mapped to keyboard keys by an external mapper; this client does not provide native controller input to WoWX.
 
 The optional player, target, party and raid frames are under active development. Templar's Oath Chain was tested on a CoA server; other suggested class resources and mechanics need verification on your server.
 

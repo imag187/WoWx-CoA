@@ -1470,13 +1470,51 @@ function Buttons:CreateItemButton(parent)
     return button
 end
 
+local function attachInventoryScrollBar(frame, grid)
+    local slider = CreateFrame("Slider", nil, frame)
+    slider:SetOrientation("VERTICAL")
+    slider:SetWidth(14)
+    slider:SetPoint("TOPLEFT", grid, "TOPRIGHT", 5, 0)
+    slider:SetPoint("BOTTOMLEFT", grid, "BOTTOMRIGHT", 5, 0)
+    slider:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    slider:SetBackdropColor(0.03, 0.05, 0.08, 0.75)
+    slider:SetBackdropBorderColor(0.22, 0.42, 0.62, 0.8)
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Vertical")
+    slider:GetThumbTexture():SetWidth(16)
+    slider:GetThumbTexture():SetHeight(24)
+    slider:EnableMouse(true)
+    slider:SetMinMaxValues(0, 1)
+    slider:SetValueStep(1)
+    slider:SetValue(0)
+    slider:SetScript("OnValueChanged", function(self, value)
+        if not self._syncing then grid:SetVerticalScroll(value) end
+    end)
+    grid:SetScript("OnVerticalScroll", function(_, value)
+        slider._syncing = true
+        slider:SetValue(value)
+        slider._syncing = nil
+    end)
+    slider:Hide()
+    frame._wowxGridScrollBar = slider
+end
+
+local function updateInventoryScrollBar(frame, maximum, value)
+    local slider = frame._wowxGridScrollBar
+    if not slider then return end
+    slider._syncing = true
+    slider:SetMinMaxValues(0, math.max(1, maximum))
+    slider:SetValue(math.min(value, maximum))
+    slider._syncing = nil
+    SetFrameShown(slider, maximum > 0)
+end
+
 function Buttons:EnsureBagWindow()
     if self.bagWindow then
         return self.bagWindow
     end
 
     local contentWidth = ITEM_BUTTON_COLUMNS * ITEM_BUTTON_SIZE + (ITEM_BUTTON_COLUMNS - 1) * ITEM_BUTTON_GAP
-    local bagWindowWidth = 16 + ITEM_GRID_PADDING * 2 + contentWidth + 20
+    local bagWindowWidth = 16 + ITEM_GRID_PADDING * 2 + contentWidth + 42
     local frame = CreateFrame("Frame", "WoWXCombinedBagWindow", UIParent)
     frame:SetWidth(bagWindowWidth)
     frame:SetHeight(460)
@@ -1597,7 +1635,7 @@ function Buttons:EnsureBagWindow()
 
     local grid = CreateFrame("ScrollFrame", nil, frame)
     grid:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -8)
-    grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -110)
+    grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -42, -110)
     grid:SetHeight(330)
     grid:EnableMouseWheel(true)
     applyInventoryGridChrome(grid)
@@ -1607,6 +1645,7 @@ function Buttons:EnsureBagWindow()
     gridContent:SetHeight(ITEM_GRID_PADDING * 2 + ITEM_BUTTON_SIZE)
     grid:SetScrollChild(gridContent)
     grid._content = gridContent
+    attachInventoryScrollBar(frame, grid)
     grid:SetScript("OnMouseWheel", function(selfScroll, delta)
         local current = selfScroll:GetVerticalScroll() or 0
         local maxScroll = math.max(0, (selfScroll._contentHeight or 0) - (selfScroll._visibleHeight or 0))
@@ -1760,7 +1799,7 @@ function Buttons:RefreshBagWindow()
         else
             frame._wowxGrid:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -66)
         end
-        frame._wowxGrid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, (bagSlotsExpanded and -166 or -110))
+        frame._wowxGrid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -42, (bagSlotsExpanded and -166 or -110))
     end
 
     local rows = math.ceil((#entries > 0 and #entries or 1) / ITEM_BUTTON_COLUMNS)
@@ -1791,8 +1830,10 @@ function Buttons:RefreshBagWindow()
         local currentScroll = frame._wowxGrid:GetVerticalScroll() or 0
         local maxScroll = math.max(0, contentGridHeight - visibleGridHeight)
         if currentScroll > maxScroll then
-            frame._wowxGrid:SetVerticalScroll(maxScroll)
+            currentScroll = maxScroll
+            frame._wowxGrid:SetVerticalScroll(currentScroll)
         end
+        updateInventoryScrollBar(frame, maxScroll, currentScroll)
     end
     frame:SetHeight(windowHeight)
 
@@ -1973,7 +2014,7 @@ function Buttons:EnsureBankWindow()
     end
 
     local contentWidth = ITEM_BUTTON_COLUMNS * ITEM_BUTTON_SIZE + (ITEM_BUTTON_COLUMNS - 1) * ITEM_BUTTON_GAP
-    local bankWindowWidth = 16 + ITEM_GRID_PADDING * 2 + contentWidth + 20
+    local bankWindowWidth = 16 + ITEM_GRID_PADDING * 2 + contentWidth + 42
     local frame = CreateFrame("Frame", "WoWXBankWindow", UIParent)
     frame:SetWidth(bankWindowWidth)
     frame:SetHeight(460)
@@ -2066,7 +2107,7 @@ function Buttons:EnsureBankWindow()
 
     local grid = CreateFrame("ScrollFrame", nil, frame)
     grid:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -8)
-    grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -110)
+    grid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -42, -110)
     grid:SetHeight(330)
     grid:EnableMouseWheel(true)
     applyInventoryGridChrome(grid)
@@ -2076,6 +2117,7 @@ function Buttons:EnsureBankWindow()
     gridContent:SetHeight(ITEM_GRID_PADDING * 2 + ITEM_BUTTON_SIZE)
     grid:SetScrollChild(gridContent)
     grid._content = gridContent
+    attachInventoryScrollBar(frame, grid)
     grid:SetScript("OnMouseWheel", function(selfScroll, delta)
         local current = selfScroll:GetVerticalScroll() or 0
         local maxScroll = math.max(0, (selfScroll._contentHeight or 0) - (selfScroll._visibleHeight or 0))
@@ -2171,7 +2213,7 @@ function Buttons:RefreshBankWindow()
         else
             frame._wowxGrid:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -66)
         end
-        frame._wowxGrid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, (bagSlotsExpanded and -166 or -110))
+        frame._wowxGrid:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -42, (bagSlotsExpanded and -166 or -110))
     end
 
     local rows = math.ceil((#entries > 0 and #entries or 1) / ITEM_BUTTON_COLUMNS)
@@ -2200,8 +2242,10 @@ function Buttons:RefreshBankWindow()
         local currentScroll = frame._wowxGrid:GetVerticalScroll() or 0
         local maxScroll = math.max(0, contentGridHeight - visibleGridHeight)
         if currentScroll > maxScroll then
-            frame._wowxGrid:SetVerticalScroll(maxScroll)
+            currentScroll = maxScroll
+            frame._wowxGrid:SetVerticalScroll(currentScroll)
         end
+        updateInventoryScrollBar(frame, maxScroll, currentScroll)
     end
     frame:SetHeight(windowHeight)
 
