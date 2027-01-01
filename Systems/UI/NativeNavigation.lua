@@ -9,6 +9,7 @@ local specs = {
     {"gameoptions", "Interface Options", "InterfaceOptionsFrame"},
     {"videooptions", "Video Options", "VideoOptionsFrame"},
     {"keybindings", "Key Bindings", "KeyBindingFrame"},
+    {"nativespellbook", "Spellbook", "SpellBookFrame"},
 }
 local function usable()
     return GPX.db and GPX.db.enabled and GPX:IsControllerEnabled()
@@ -22,8 +23,9 @@ local function collect(root)
         seen[frame] = true
         local kind = frame.GetObjectType and frame:GetObjectType()
         local name = frame.GetName and frame:GetName()
+        local enabled = not frame.IsEnabled or frame:IsEnabled()
         if (kind == "Button" or kind == "CheckButton") and name and _G[name] == frame
-            and (not frame.IsEnabled or frame:IsEnabled()) and frame.GetCenter then
+            and enabled and enabled ~= 0 and frame.GetCenter then
             local x,y = frame:GetCenter()
             if x and y then result[#result + 1] = frame end
         end
@@ -34,7 +36,7 @@ local function collect(root)
     walk(root, 0)
     table.sort(result, function(a,b)
         local ax,ay = a:GetCenter(); local bx,by = b:GetCenter()
-        if math.abs(ay-by) > 5 then return ay > by end
+        if math.floor(ay / 6) ~= math.floor(by / 6) then return ay > by end
         return ax < bx
     end)
     return result
@@ -66,6 +68,32 @@ for _, spec in ipairs(specs) do
     local id, title, rootName = spec[1], spec[2], spec[3]
     Mode:RegisterContext(id, {
         label=title, directConfirm=true, findNext=nearest,
+        onFocus=function(_, frame)
+            -- Native hover handlers show the spell/item tooltip even though the
+            -- physical mouse is elsewhere. Keep their own tooltip logic.
+            local enter = frame.GetScript and frame:GetScript("OnEnter")
+            if enter then pcall(enter, frame) end
+        end,
+        onBlur=function(_, frame)
+            local leave = frame.GetScript and frame:GetScript("OnLeave")
+            if leave then pcall(leave, frame) end
+        end,
+        onOptions=id == "nativespellbook" and function(_, frame)
+            frame = frame or Mode.currentFrame
+            local name = frame and frame.GetName and frame:GetName()
+            if not name or not name:match("^SpellButton%d+$") or not SpellBook_GetSpellID or not PickupSpell then return end
+            if CursorHasItem and CursorHasItem() then return end
+            if GetCursorInfo and GetCursorInfo() then return end
+            local spell = SpellBook_GetSpellID(frame:GetID())
+            local book = SpellBookFrame and SpellBookFrame.bookType or BOOKTYPE_SPELL or "spell"
+            if spell and not (IsPassiveSpell and IsPassiveSpell(spell, book)) then PickupSpell(spell, book) end
+        end or nil,
+        getIndicatorText=id == "nativespellbook" and function()
+            local nav = Mode:GetNavigationKeys()
+            return "D-pad: Navigate   " .. tostring(nav.confirm or "Confirm") .. ": Cast / select   "
+                .. tostring(nav.face and nav.face.optionsLabel or "Options") .. ": Pick up spell   "
+                .. tostring(nav.face and nav.face.cancelLabel or "Back") .. ": Back"
+        end or nil,
         isAvailable=function() return usable() and visible(_G[rootName]) and #collect(_G[rootName]) > 0 end,
         getItems=function() return collect(_G[rootName]) end,
         onCancel=function(navigator)

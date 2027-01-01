@@ -144,6 +144,8 @@ WoWX references established action-bar addon design patterns from the World of W
 
 ### Controller window navigation (CoA)
 
-With a supported window open, use the configured first WoWX modifier plus D-pad left/right to move between available windows. The gold selector navigates the client's existing merchant, trainer, profession, auction, game menu, and options buttons as well as WoWX inventory and conversations. Text entry, sliders, addon-specific controls and some confirmation dialogs may still require the mouse or keyboard. This first pass needs testing in the CoA client.
+With a supported window open, use the configured first WoWX modifier plus D-pad left/right to move between available windows. The gold selector navigates the client's existing merchant, trainer, profession, auction, spellbook, game menu, and options buttons as well as WoWX inventory and conversations. Text entry, sliders, addon-specific controls and some confirmation dialogs may still require the mouse or keyboard. This first pass needs testing in the CoA client.
 
 World interaction checks a nearby friendly mouseover first, then the selected target. `/wowx interactdiag` reports what the client exposes; a centered camera does not necessarily supply a mouseover on this client.
+
+The native spellbook uses its normal buttons and hover tooltips. Confirm activates the selected button; Options (Y on Xbox) picks up a selected non-passive spell for placement on an action bar.

@@ -32,7 +32,7 @@ function Mode:Create()
     end
 
     self.contexts = {}
-    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "settings", "bar", "spellbook", "menu" }
+    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "nativespellbook", "settings", "bar", "spellbook", "menu" }
     self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent, "SecureHandlerStateTemplate")
     -- Release temporary navigation overrides inside the secure environment as
     -- combat starts, before insecure code can change bindings.
@@ -182,7 +182,10 @@ function Mode:PositionFocusRing()
     ring:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * scale - 3, top * scale + 3)
     ring:SetWidth(math.max(1, (right - left) * scale + 6))
     ring:SetHeight(math.max(1, (top - bottom) * scale + 6))
-    if (self.activeContext == "bags" or self.activeContext == "bank") and CursorHasItem and CursorHasItem() then
+    local holdingItem = (self.activeContext == "bags" or self.activeContext == "bank") and CursorHasItem and CursorHasItem()
+    local cursorKind = self.activeContext == "nativespellbook" and GetCursorInfo and GetCursorInfo()
+    if holdingItem or cursorKind == "spell" then
+        ring.status:SetText(cursorKind == "spell" and "Holding spell - place it on an action bar" or "Holding item - place with confirm or mouse")
         ring.status:Show()
     else
         ring.status:Hide()

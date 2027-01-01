@@ -4,7 +4,7 @@ For this project's future-work list see `AGENDA.md`; for the cross-project agend
 
 ## Controller navigation work in progress
 
-The CoA navigator cycles supported open windows with configured modifier 1 plus D-pad left/right; item option and split dialogs retain focus. NativeNavigation.lua discovers named visible buttons in native merchant, trainer, profession, auction and game/options panels. Text fields, sliders, popups and addon-specific controls are not complete; verify in CoA. InteractPrompt checks nearby friendly mouseover then target and `/wowx interactdiag` reports client state. Mouseover while mouselooking and cursor recentering are unverified; modern ConsolePort APIs are not evidence they exist in CoA.
+The CoA navigator cycles supported open windows with configured modifier 1 plus D-pad left/right; item option and split dialogs retain focus. NativeNavigation.lua discovers named visible buttons in native merchant, trainer, profession, auction, native spellbook and game/options panels. Spellbook focus invokes native hover tooltips; Y / options picks up a selected non-passive spell for action-bar placement. Text fields, sliders, popups and addon-specific controls are not complete; verify in CoA. InteractPrompt checks nearby friendly mouseover then target and `/wowx interactdiag` reports client state. Mouseover while mouselooking and cursor recentering are unverified; modern ConsolePort APIs are not evidence they exist in CoA.
 
 ## Current CoA checkout location
 
