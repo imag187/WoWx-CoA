@@ -140,3 +140,10 @@ WoWX references established action-bar addon design patterns from the World of W
 - Bartender4 and its authors are credited for architectural inspiration around action-bar behavior, secure interaction patterns, and configuration ergonomics.
 - Any retained or adapted code must keep original copyright and license notices from the source project.
 - WoWX should continue to document upstream inspiration clearly in release notes and repository documentation.
+
+
+### Controller window navigation (CoA)
+
+With a supported window open, use the configured first WoWX modifier plus D-pad left/right to move between available windows. The gold selector navigates the client's existing merchant, trainer, profession, auction, game menu, and options buttons as well as WoWX inventory and conversations. Text entry, sliders, addon-specific controls and some confirmation dialogs may still require the mouse or keyboard. This first pass needs testing in the CoA client.
+
+World interaction checks a nearby friendly mouseover first, then the selected target. `/wowx interactdiag` reports what the client exposes; a centered camera does not necessarily supply a mouseover on this client.

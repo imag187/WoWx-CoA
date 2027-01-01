@@ -2,6 +2,10 @@
 
 For this project's future-work list see `AGENDA.md`; for the cross-project agenda see `../PROJECT_AGENDA.md` in the shared workspace when available. Future chats should check the current user priority before starting work.
 
+## Controller navigation work in progress
+
+The CoA navigator cycles supported open windows with configured modifier 1 plus D-pad left/right; item option and split dialogs retain focus. NativeNavigation.lua discovers named visible buttons in native merchant, trainer, profession, auction and game/options panels. Text fields, sliders, popups and addon-specific controls are not complete; verify in CoA. InteractPrompt checks nearby friendly mouseover then target and `/wowx interactdiag` reports client state. Mouseover while mouselooking and cursor recentering are unverified; modern ConsolePort APIs are not evidence they exist in CoA.
+
 ## Current CoA checkout location
 
 The user chose `D:\Games\ascension-live\ascension-live\Interface\AddOns\WoWX` as the working Git checkout for the CoA fork. Make CoA changes there so they are present in the installed addon. The Forever fork remains in its own game addon directory. Check each checkout's status before editing; the previous CoA checkout under Forever is a historical copy, not the primary working location.

@@ -4177,7 +4177,9 @@ function GPX:Slash(msg)
     local cmd, rest = msg:match("^(%S+)%s*(.*)")
     cmd = (cmd or ""):lower()
 
-    if cmd == "map" then
+    if cmd == "interactdiag" then
+        if self.InteractPrompt then self.InteractPrompt:Diagnostic() else self:Print("Interaction prompt is not loaded.") end
+    elseif cmd == "map" then
         if self.DiscoveryMap then self.DiscoveryMap:Slash(rest) else self:Print("Map discoveries require a client restart.") end
     elseif cmd == "frameprobe" then
         if self.StartFrameProbe then self:StartFrameProbe() else self:Print("Frame probe is not loaded; restart the client.") end

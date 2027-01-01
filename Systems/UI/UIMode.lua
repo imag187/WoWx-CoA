@@ -32,7 +32,7 @@ function Mode:Create()
     end
 
     self.contexts = {}
-    self.windowOrder = { "bags", "bank", "quest", "settings", "bar", "spellbook", "menu" }
+    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "settings", "bar", "spellbook", "menu" }
     self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent, "SecureHandlerStateTemplate")
     -- Release temporary navigation overrides inside the secure environment as
     -- combat starts, before insecure code can change bindings.
@@ -240,8 +240,7 @@ function Mode:GetNavigationKeys()
         left = (setup.movement and setup.movement.left) or "A",
         confirm = setup.jumpKey,
         cancel = setup.menuKey or GPX:GetSetupActionKey(setup, 1) or "ESCAPE",
-        nextWindow = setup.modifiers and setup.modifiers[2] or nil,
-        prevWindow = setup.modifiers and setup.modifiers[3] or nil,
+
     }
 
     if GPX:IsControllerEnabled() then
@@ -264,6 +263,12 @@ function Mode:GetNavigationKeys()
         end
     end
 
+    local modifiers = GPX.GetEffectiveModifierKeys and GPX:GetEffectiveModifierKeys(setup) or setup.modifiers
+    local modifier = modifiers and modifiers[1]
+    if modifier and nav.left and nav.right then
+        nav.prevWindow = modifier .. "-" .. nav.left
+        nav.nextWindow = modifier .. "-" .. nav.right
+    end
     return nav
 end
 
@@ -296,8 +301,8 @@ function Mode:ApplyBindings()
         { key = context and context.onOptions and nav.options, action = "OPTIONS" },
         { key = nav.cancelFace, action = "CANCEL" },
         { key = nav.cancel, action = "CANCEL" },
-        { key = nav.nextWindow, action = "NEXT_WINDOW" },
-        { key = nav.prevWindow, action = "PREV_WINDOW" },
+        { key = context and context.allowWindowSwitch ~= false and nav.nextWindow, action = "NEXT_WINDOW" },
+        { key = context and context.allowWindowSwitch ~= false and nav.prevWindow, action = "PREV_WINDOW" },
         { key = "ESCAPE", action = "CANCEL" },
     }
 
@@ -339,9 +344,7 @@ function Mode:UpdateIndicator()
             detail = detail .. "   Confirm: " .. nav.confirm
         end
         detail = detail .. "   Cancel: " .. (nav.cancel or "ESCAPE")
-        if nav.prevWindow or nav.nextWindow then
-            detail = detail .. string.format("   Window: %s / %s", nav.prevWindow or "--", nav.nextWindow or "--")
-        end
+
     else
         detail = ""
     end
@@ -350,6 +353,9 @@ function Mode:UpdateIndicator()
         detail = context.getIndicatorText(self, detail) or detail
     end
 
+    if context and context.allowWindowSwitch ~= false and nav.prevWindow and nav.nextWindow then
+        detail = detail .. string.format("   Window: %s / %s", nav.prevWindow, nav.nextWindow)
+    end
     self.indicatorTitle:SetText("WoWX - " .. self:GetContextLabel(self.activeContext))
     self.indicatorDetail:SetText(detail)
     self.indicator:Show()
@@ -492,6 +498,11 @@ function Mode:Move(action)
         return
     end
 
+    if context.findNext then
+        local nextIndex = context.findNext(self, items, action)
+        if nextIndex then self:SetFocus(nextIndex) end
+        return
+    end
     local step = self:GetStep(context.columns, action)
     if step == 0 then
         return

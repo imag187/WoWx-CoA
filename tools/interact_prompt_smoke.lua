@@ -1,5 +1,5 @@
 local methods, frames, bindings, states = {}, {}, {}, {}
-local combat, near, hostile, npc, controller, holding = false, true, false, true, true, false
+local combat, near, hostile, npc, controller, holding, mouseover = false, true, false, true, true, false, false
 local meta={__index=function(_,k) if k:sub(1,1)=='_' then return nil end return methods[k] or function() end end}
 function CreateFrame(_,name,parent,template)
  local f=setmetatable({name=name,parent=parent,template=template,shown=true,scripts={},events={},attrs={}},meta)
@@ -32,7 +32,7 @@ function GetBindingAction(key,override)
 end
 function GetBindingKey(action) if action=='INTERACTTARGET' then return 'E' end end
 function GetBindingText(key) return key end
-function UnitExists() return npc end
+function UnitExists(unit) return unit == "mouseover" and mouseover or unit == "target" and npc end
 function UnitIsPlayer() return false end
 function UnitCanAttack() return hostile end
 function UnitIsDeadOrGhost() return false end
@@ -59,6 +59,8 @@ assert(p.owner.template=='SecureHandlerStateTemplate' and states[p.owner][2]=='[
 assert(p.owner.attrs['_onstate-combat']:find('self:ClearBindings()',1,true))
 p:Update();assert(bindings['1'].action=='INTERACTTARGET' and p.label.text=='[X] Interact' and p.display.shown)
 assert(p.display.point[4]==300 and p.display.point[5]==228)
+mouseover=true;p:Update();assert(bindings['1'].action=='INTERACTMOUSEOVER')
+mouseover=false;p:Update();assert(bindings['1'].action=='INTERACTTARGET')
 holding=true;p:Update();assert(not bindings['1'] and not p.display.shown)
 holding=false;p:Update();assert(bindings['1'].action=='INTERACTTARGET')
 near=false;p:Update();assert(not bindings['1'] and not p.display.shown and GetBindingAction('1',true)=='ACTIONBUTTON1')

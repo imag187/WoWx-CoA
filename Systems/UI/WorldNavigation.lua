@@ -204,6 +204,7 @@ function WorldNav:ScheduleSplitReturn()
 end
 
 Mode:RegisterContext("itemoptions", {
+    allowWindowSwitch = false,
     label = "Item Options", columns = 1,
     isAvailable = function() return usable() and WorldNav.optionsFrame and WorldNav.optionsFrame:IsShown() end,
     getItems = function() return WorldNav.optionsFrame and WorldNav.optionsFrame.buttons or {} end,
@@ -212,6 +213,7 @@ Mode:RegisterContext("itemoptions", {
 })
 
 Mode:RegisterContext("splitstack", {
+    allowWindowSwitch = false,
     label = "Split Stack", directConfirm = true,
     directionTargets = { LEFT = "StackSplitLeftButton", DOWN = "StackSplitLeftButton",
         RIGHT = "StackSplitRightButton", UP = "StackSplitRightButton" },

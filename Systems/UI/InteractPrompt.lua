@@ -24,7 +24,7 @@ local function validKey(key)
     return type(key) == "string" and key ~= "" and key ~= "--"
 end
 
-function Prompt:GetKey()
+function Prompt:GetKey(command)
     local profile = GPX:GetProfile()
     local setup = profile and profile.setup
     if GPX:IsControllerEnabled() and setup then
@@ -33,8 +33,8 @@ function Prompt:GetKey()
         if validKey(action) then return action end
     end
     if GetBindingKey then
-        for _, key in ipairs({ GetBindingKey("INTERACTTARGET") }) do
-            if validKey(key) and (not GetBindingAction or GetBindingAction(key, true) == "INTERACTTARGET") then return key end
+        for _, key in ipairs({ GetBindingKey(command or "INTERACTTARGET") }) do
+            if validKey(key) and (not GetBindingAction or GetBindingAction(key, true) == (command or "INTERACTTARGET")) then return key end
         end
     end
 end
@@ -60,7 +60,7 @@ end
 
 function Prompt:Clear()
     local hadBinding = self.boundKey
-    self.boundKey = nil
+    self.boundKey, self.boundCommand = nil, nil
     display:Hide()
     if hadBinding and not (InCombatLockdown and InCombatLockdown()) then ClearOverrideBindings(owner) end
 end
@@ -69,11 +69,12 @@ local function visible(frame)
     return frame and frame.IsVisible and frame:IsVisible()
 end
 
-local function getAnchor()
+local function getAnchor(unit)
     if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-        local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+        local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
         if ok and visible(plate) then return plate end
     end
+    if unit ~= "target" and not (UnitIsUnit and UnitIsUnit(unit, "target")) then return end
     local units = GPX.UnitFrames
     if units and units.GetOtherFrame then
         local frame = units:GetOtherFrame("target")
@@ -83,7 +84,7 @@ local function getAnchor()
 end
 
 function Prompt:Position()
-    local anchor = getAnchor()
+    local anchor = getAnchor(self.unit or "target")
     display:ClearAllPoints()
     if anchor and anchor.GetCenter and anchor.GetTop then
         local x = anchor:GetCenter()
@@ -108,20 +109,26 @@ function Prompt:CanOffer()
     if GPX.UIMode and GPX.UIMode.activeContext then return false end
     if CursorHasItem and CursorHasItem() then return false end
     if visible(_G.GossipFrame) or visible(_G.QuestFrame) then return false end
-    if not UnitExists or not UnitExists("target") or not UnitIsPlayer or UnitIsPlayer("target") then return false end
-    if UnitCanAttack and UnitCanAttack("player", "target") then return false end
-    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("target") then return false end
-    if not CheckInteractDistance then return false end
-    local ok, near = pcall(CheckInteractDistance, "target", 3)
-    return ok and near and true or false
+    for _, unit in ipairs({"mouseover", "target"}) do
+        if UnitExists and UnitExists(unit) and UnitIsPlayer and not UnitIsPlayer(unit)
+            and not (UnitCanAttack and UnitCanAttack("player", unit))
+            and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost(unit)) and CheckInteractDistance then
+            local ok, near = pcall(CheckInteractDistance, unit, 3)
+            if ok and near then return unit, unit == "mouseover" and "INTERACTMOUSEOVER" or "INTERACTTARGET" end
+        end
+    end
+    return nil
+
 end
 
 function Prompt:UpdateNow()
-    if not self:CanOffer() then
+    local unit, command = self:CanOffer()
+    if not unit then
         if self.boundKey or display:IsShown() then self:Clear() end
         return
     end
-    local key = self:GetKey()
+    self.unit = unit
+    local key = self:GetKey(command)
     if not validKey(key) then
         if self.boundKey then self:Clear() end
         label:SetText("Bind Interact with Target")
@@ -129,14 +136,14 @@ function Prompt:UpdateNow()
     end
 
     if GPX:IsControllerEnabled() then
-        if self.boundKey ~= key then
+        if self.boundKey ~= key or self.boundCommand ~= command then
             if self.boundKey then self:Clear() end
-            self.boundKey = key
-            local ok = pcall(SetOverrideBinding, owner, true, key, "INTERACTTARGET")
+            self.boundKey, self.boundCommand = key, command
+            local ok = pcall(SetOverrideBinding, owner, true, key, command)
             if not ok then self.boundKey = nil end
         end
         -- Do not advertise a button if another override won or binding failed.
-        if not self.boundKey or (GetBindingAction and GetBindingAction(key, true) ~= "INTERACTTARGET") then
+        if not self.boundKey or (GetBindingAction and GetBindingAction(key, true) ~= command) then
             display:Hide(); return
         end
     elseif self.boundKey then
@@ -160,6 +167,20 @@ function Prompt:Update()
     end
 end
 
+function Prompt:Diagnostic()
+    for _, unit in ipairs({"mouseover", "target"}) do
+        local exists = UnitExists and UnitExists(unit)
+        local name = exists and UnitName and UnitName(unit) or "none"
+        local ok, near = false, false
+        if exists and CheckInteractDistance then ok, near = pcall(CheckInteractDistance, unit, 3) end
+        GPX:Print(unit .. ": " .. tostring(name) .. ", in range=" .. tostring(ok and near and true or false))
+    end
+    local unit, command = self:CanOffer()
+    GPX:Print("Interact available=" .. tostring(unit or "none") .. ", command=" .. tostring(command or "none")
+        .. ", binding=" .. tostring(self.boundKey or "none")
+        .. ", mouselook=" .. tostring(IsMouselooking and IsMouselooking() or false))
+end
+
 function Prompt:Toggle()
     if not GPX.db or not GPX.db.ui or not GPX.db.ui.visualBar then return end
     local config = GPX.db.ui.visualBar
@@ -178,7 +199,7 @@ for _, event in ipairs({"PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYE
     "PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "GOSSIP_SHOW", "GOSSIP_CLOSED",
     "QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED"}) do events:RegisterEvent(event) end
 events:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then Prompt.boundKey = nil; display:Hide(); return end
+    if event == "PLAYER_REGEN_DISABLED" then Prompt.boundKey, Prompt.boundCommand = nil, nil; display:Hide(); return end
     Prompt:Update()
 end)
 events:SetScript("OnUpdate", function(self, elapsed)

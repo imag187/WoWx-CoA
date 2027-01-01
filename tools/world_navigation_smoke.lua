@@ -82,6 +82,8 @@ assert(mode.owner.attrs['_onstate-combat']:find('self:ClearBindings()',1,true))
 local bag=Bags:EnsureBagWindow();bag:Show()
 assert(mode.activeContext=='bags' and mode.currentFrame:GetName()=='BagItem1')
 assert(bindings['6'][1]=='WoWXUIModeLeft' and bindings['7'][1]=='WoWXUIModeUp' and bindings['8'][1]=='WoWXUIModeRight' and bindings['9'][1]=='WoWXUIModeDown')
+assert(bindings['SHIFT-6'][1]=='WoWXUIModePrevWindow' and bindings['SHIFT-8'][1]=='WoWXUIModeNextWindow')
+assert(not bindings.ALT and not bindings.CTRL)
 assert(bindings['0'][1]=='BagItem1' and bindings['0'][2]=='LeftButton')
 assert(not interactionActive and bindings.SPACE[1]=='BagItem1' and bindings.SPACE[2]=='LeftButton' and not bindings.F11)
 assert(bindings['1'][1]=='BagItem1' and bindings['1'][2]=='RightButton')
@@ -95,6 +97,7 @@ mode:Move('DOWN');assert(mode.currentFrame:GetName()=='BagItem9' and bag._wowxGr
 mode:Move('RIGHT');assert(mode.currentFrame:GetName()=='BagItem10' and bindings['1'][1]=='BagItem10')
 -- Y opens options, B returns, and splitting uses the native stack controls.
 mode:HandleAction('OPTIONS');assert(mode.activeContext=='itemoptions' and GamePadX.WorldNavigation.optionsFrame.shown)
+assert(not bindings['SHIFT-6'] and not bindings['SHIFT-8'])
 assert(bindings['3'][1]=='WoWXUIModeCancel');_G[bindings['3'][1]]:Click('LeftButton');assert(mode.activeContext=='bags' and mode.index==10)
 StackSplitFrame=CreateFrame('Frame','StackSplitFrame',UIParent);StackSplitFrame:Hide()
 StackSplitLeftButton=CreateFrame('Button','StackSplitLeftButton',StackSplitFrame)
@@ -125,7 +128,9 @@ setup.deviceId='switch';local sw=mode:GetNavigationKeys();assert(sw.face.useLabe
 setup.deviceId='xbox'
 bag:Hide();assert(not mode.activeContext and not next(bindings))
 setup.actionKeys[6]='F6';setup.actionKeys[7]='F7';setup.actionKeys[8]='F8';setup.actionKeys[9]='F9'
+setup.modifiers[1]='CTRL'
 bag:Show();assert(bindings.F6[1]=='WoWXUIModeLeft' and bindings.F7[1]=='WoWXUIModeUp' and not bindings['6'])
+assert(bindings['CTRL-F6'][1]=='WoWXUIModePrevWindow' and bindings['CTRL-F8'][1]=='WoWXUIModeNextWindow')
 bag:Hide()
 local bank=Bags:EnsureBankWindow();bank:Show();assert(mode.activeContext=='bank' and bindings['0'][1]=='BankItem1');bank:Hide()
 QuestFrame=CreateFrame('Frame','QuestFrame',UIParent); QuestFrameGreetingPanel=CreateFrame('Frame','QuestFrameGreetingPanel',QuestFrame)
