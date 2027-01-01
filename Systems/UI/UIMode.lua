@@ -31,8 +31,33 @@ function Mode:Create()
     end
 
     self.contexts = {}
-    self.windowOrder = { "settings", "bar", "spellbook", "menu" }
-    self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent)
+    self.windowOrder = { "bags", "bank", "quest", "settings", "bar", "spellbook", "menu" }
+    self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent, "SecureHandlerStateTemplate")
+    -- Release temporary navigation overrides inside the secure environment as
+    -- combat starts, before insecure code can change bindings.
+    self.owner:SetAttribute("_onstate-combat", [[
+        if newstate == "combat" then self:ClearBindings() end
+    ]])
+    RegisterStateDriver(self.owner, "combat", "[combat] combat; nocombat")
+    local combatEvents = CreateFrame("Frame")
+    combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+    combatEvents:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" and Mode.activeContext then
+            Mode.deferredFocus, Mode.deferredContext = Mode.currentFrame, Mode.focusContext
+            Mode.currentFrame, Mode.focusContext, Mode.index, Mode.activeContext, Mode.returnContext = nil, nil, nil, nil, nil
+            Mode:UpdateIndicator()
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if Mode.deferredFocus then
+                local context = Mode.contexts[Mode.deferredContext]
+                if context and context.onBlur then context.onBlur(Mode, Mode.deferredFocus) end
+                Mode:HideFocus(Mode.deferredFocus)
+                Mode.deferredFocus, Mode.deferredContext = nil, nil
+            end
+            Mode:ApplyBindings()
+        end
+    end)
+    self.combatEvents = combatEvents
     self.buttons = {}
 
     local indicator = CreateFrame("Frame", "WoWXUIModeIndicator", UIParent)
@@ -195,6 +220,7 @@ end
 
 function Mode:ApplyBindings()
     self:Create()
+    if InCombatLockdown and InCombatLockdown() then return end
     ClearOverrideBindings(self.owner)
 
     if not self.activeContext then
@@ -202,12 +228,22 @@ function Mode:ApplyBindings()
     end
 
     local nav = self:GetNavigationKeys()
+    local context = self:GetContext(self.activeContext)
+    local direct = context and context.directConfirm
+    local target = self.currentFrame and self.currentFrame.GetName and self.currentFrame:GetName()
+    local secondary
+    if direct and context.inventory then
+        local profile = GPX:GetProfile()
+        local setup = profile and profile.setup
+        secondary = setup and GPX:GetSetupActionKey(setup, 1)
+    end
     local bindingMap = {
         { key = nav.up, action = "UP" },
         { key = nav.down, action = "DOWN" },
         { key = nav.left, action = "LEFT" },
         { key = nav.right, action = "RIGHT" },
-        { key = nav.confirm, action = "CONFIRM" },
+        { key = nav.confirm, action = "CONFIRM", target = direct and target or nil, click = "LeftButton", skip = direct and not target },
+        { key = secondary, target = target, click = "RightButton", skip = not target },
         { key = nav.cancel, action = "CANCEL" },
         { key = nav.nextWindow, action = "NEXT_WINDOW" },
         { key = nav.prevWindow, action = "PREV_WINDOW" },
@@ -216,9 +252,10 @@ function Mode:ApplyBindings()
 
     local seen = {}
     for _, entry in ipairs(bindingMap) do
-        if entry.key and entry.key ~= "" and not seen[entry.key] then
+        if not entry.skip and entry.key and entry.key ~= "" and not seen[entry.key] then
             seen[entry.key] = true
-            SetOverrideBindingClick(self.owner, true, entry.key, "WoWXUIMode" .. hiddenActions[entry.action])
+            local name = entry.target or (entry.action and "WoWXUIMode" .. hiddenActions[entry.action])
+            if name then SetOverrideBindingClick(self.owner, true, entry.key, name, entry.click) end
         end
     end
 end
@@ -261,10 +298,19 @@ function Mode:UpdateIndicator()
 end
 
 function Mode:Exit()
+    if InCombatLockdown and InCombatLockdown() then
+        self.deferredFocus = self.currentFrame or self.deferredFocus
+        self.deferredContext = self.focusContext or self.deferredContext
+        self.currentFrame, self.focusContext, self.index, self.activeContext, self.returnContext = nil, nil, nil, nil, nil
+        self:UpdateIndicator()
+        return
+    end
     if self.currentFrame then
+        local context = self.contexts[self.focusContext]
+        if context and context.onBlur then context.onBlur(self, self.currentFrame) end
         self:HideFocus(self.currentFrame)
     end
-    self.currentFrame = nil
+    self.currentFrame, self.focusContext = nil, nil
     self.activeContext = nil
     self.index = nil
     self.returnContext = nil
@@ -295,10 +341,13 @@ function Mode:SetFocus(index)
     end
 
     if self.currentFrame then
+        local previous = self.contexts[self.focusContext]
+        if previous and previous.onBlur then previous.onBlur(self, self.currentFrame) end
         self:HideFocus(self.currentFrame)
     end
 
     self.currentFrame = frame
+    self.focusContext = self.activeContext
     self.index = index
     if self.currentFrame then
         self:ShowFocus(self.currentFrame)
@@ -307,10 +356,13 @@ function Mode:SetFocus(index)
             context.onFocus(self, self.currentFrame)
         end
     end
+    local context = self:GetContext(self.activeContext)
+    if context and context.directConfirm then self:ApplyBindings() end
     self:UpdateIndicator()
 end
 
 function Mode:Enter(contextName, opts)
+    if InCombatLockdown and InCombatLockdown() then return end
     local context = self:GetContext(contextName)
     if not context then
         return
@@ -321,8 +373,8 @@ function Mode:Enter(contextName, opts)
 
     self.activeContext = contextName
     self.returnContext = opts and opts.returnContext or nil
-    self:ApplyBindings()
     self:SetFocus((opts and opts.index) or self:FindFirstVisibleIndex(self:GetContextItems(contextName)))
+    self:ApplyBindings()
     self:UpdateIndicator()
 end
 

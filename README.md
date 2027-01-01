@@ -12,6 +12,10 @@ The optional player, target, party and raid frames are under active development.
 
 With Python 3 installed, run `python tools/package_addon.py --addon . --output dist/WoWX.zip` from the addon checkout. The script checks TOC entries and packages runtime files under `WoWX/`, leaving development files and handoff notes out. Point `--addon` at another WoWX checkout, such as Forever, to package that flavor's files; validate that build on its target client before release.
 
+## Controller UI navigation
+
+With controller mode enabled, opening WoWX bags or bank, or talking to a quest NPC, gives the D-pad focus on that window. Directions follow the keys configured in WoWX setup (the default Xbox preset maps left/up/right/down to 6/7/8/9). Confirm uses the configured jump/confirm key; in bags and bank it picks up or places the selected item. Action 1 uses the selected item as a right-click, and the configured menu/cancel key closes the window. Quest conversations include dialogue choices, quest buttons, and selectable rewards. The focus follows the inventory scroll position. Navigation temporarily releases its keys when combat starts and can be reopened after combat. This first version does not yet navigate loot rolls or provide general-purpose targeting; verify it on your client.
+
 ## Practical Hardware Note
 
 For truly keyboardless couch play, a small attachable Bluetooth keyboard is strongly recommended as a fallback input device. This is especially useful for occasional text entry, edge-case UI interactions, and recovery actions when protected Blizzard panels cannot be safely opened from secure controller bindings.

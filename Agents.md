@@ -6,11 +6,15 @@ For this project's future-work list see `AGENDA.md`; for the cross-project agend
 
 The user chose `D:\Games\ascension-live\ascension-live\Interface\AddOns\WoWX` as the working Git checkout for the CoA fork. Make CoA changes there so they are present in the installed addon. The Forever fork remains in its own game addon directory. Check each checkout's status before editing; the previous CoA checkout under Forever is a historical copy, not the primary working location.
 
+## CoA controller UI navigation (first pass; unverified in game)
+
+`Systems/UI/WorldNavigation.lua` adds controller-only, out-of-combat D-pad focus for WoWX inventory, bank and standard 3.3.5 NPC gossip/quest buttons including selectable rewards. It derives directions, confirm, use and cancel from the existing setup; the user's Xbox default is 6 left, 7 up, 8 right, 9 down, and players can remap it. Confirm is direct left-click for item pickup/placement; action slot 1 is direct right-click/use. Focus scrolls inventory and quest content. A secure combat driver on UIMode's binding owner clears temporary overrides when combat begins; focus is cleaned after combat. Do not treat the smoke test as proof that CoA's client accepts every secure transition or item/quest action. Verify key down/up, customized mappings, pickup/place/use, bank close, dialogue and rewards, movement/casting restored at combat start, and ADDON_ACTION_BLOCKED. Loot rolls and general targeting remain unimplemented. No main action-bar transport was changed.
+
 ## Controller labels and inventory scrolling (unverified in game)
 
 Controller glyphs and fallback badges now share the high-level key overlay, above the cooldown and rounded slot stroke, and are inset within the action icon. Bag and bank grids have a visible slider when content exceeds the viewport; wheel and slider positions are synchronized. Verify PS5, Xbox, and other glyphs on occupied and empty buttons, and verify bag and bank scroll range, slider dragging, resizing, and item interaction on the CoA client. No action binding transport changed.
 
-Controller navigation currently covers WoWX settings, bar, spellbook, and menu launcher; it does not navigate bag/bank slots, NPC quest dialogs, or loot rolls. The current UIMode uses override bindings and programmatic clicks, so do not claim combat or protected-frame support without an in-client secure-input design and tests.
+Earlier UIMode navigation covered WoWX settings, bar, spellbook, and menu launcher. See the first-pass navigation note above for inventory and NPC conversations. Loot-roll navigation still needs a combat-safe design and real-client testing.
 
 ## CoA pet bar combat visibility (unverified in game)
 

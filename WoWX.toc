@@ -22,6 +22,7 @@ Systems\UI\SettingsUI.lua
 Systems\UI\MenuNav.lua
 Systems\UI\MinimapButton.lua
 Systems\Bags\ActionButtons.lua
+Systems\UI\WorldNavigation.lua
 Systems\SpellGrid\SpellbookUI.lua
 Systems\SpellGrid\SpellRing.lua
 Systems\Cues\DispelPrompt.lua
