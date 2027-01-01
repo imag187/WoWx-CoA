@@ -106,6 +106,7 @@ function Prompt:CanOffer()
         or GPX.db.ui.visualBar.showInteractPrompt == false then return false end
     if InCombatLockdown and InCombatLockdown() then return false end
     if GPX.UIMode and GPX.UIMode.activeContext then return false end
+    if CursorHasItem and CursorHasItem() then return false end
     if visible(_G.GossipFrame) or visible(_G.QuestFrame) then return false end
     if not UnitExists or not UnitExists("target") or not UnitIsPlayer or UnitIsPlayer("target") then return false end
     if UnitCanAttack and UnitCanAttack("player", "target") then return false end

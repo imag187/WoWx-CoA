@@ -88,6 +88,7 @@ for _, kind in ipairs({"bags", "bank"}) do
         getItems = function() return inventoryItems(contextKind) end,
         onFocus = function(navigator, button) scrollToItem(contextKind, navigator.index); focusTooltip(button) end,
         onBlur = function(_, button) clearTooltip(button) end,
+        onOptions = function(navigator) WorldNav:OpenItemOptions(navigator, contextKind) end,
         onCancel = function(navigator)
             if contextKind == "bank" then
                 Bags:ToggleBankWindow(false)
@@ -97,14 +98,131 @@ for _, kind in ipairs({"bags", "bank"}) do
             end
             if navigator.activeContext == contextKind then navigator:Exit() end
         end,
-        getIndicatorText = function(_, text)
+        getIndicatorText = function(navigator)
             local profile = GPX:GetProfile()
             local setup = profile and profile.setup
-            local key = setup and GPX:GetSetupActionKey(setup, 1)
-            return text .. (key and ("   Use: " .. key) or "")
+            local face = setup and navigator:GetFaceControls(setup) or {}
+            local confirm = setup and GPX:GetConfirmLabel(setup.deviceId) or "Confirm"
+            local first = CursorHasItem and CursorHasItem() and "Place held item" or "Pick up / place"
+            return confirm .. ": " .. first .. "   " .. (face.useLabel or "Use") .. ": Use   "
+                .. (face.optionsLabel or "Options") .. ": Options   " .. (face.cancelLabel or "Back") .. ": Close"
         end,
     })
 end
+
+local function returnInventory()
+    if WorldNav.optionsFrame then WorldNav.optionsFrame:Hide() end
+    local kind, index = WorldNav.returnKind, WorldNav.returnIndex
+    if kind and Mode:IsContextAvailable(kind) then
+        Mode:Enter(kind, { index = index })
+    else
+        Mode:Exit()
+    end
+end
+
+function WorldNav:EnsureItemOptions()
+    if self.optionsFrame then return self.optionsFrame end
+    local panel = CreateFrame("Frame", "WoWXItemOptions", UIParent)
+    panel:SetWidth(240); panel:SetHeight(132)
+    panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    panel:SetFrameStrata("DIALOG")
+    panel:EnableMouse(true)
+    panel:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    panel:SetBackdropColor(0.05, 0.07, 0.11, 0.98)
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", panel, "TOP", 0, -14); title:SetText("Item Options")
+    local split = CreateFrame("Button", "WoWXItemOptionsSplit", panel, "UIPanelButtonTemplate")
+    split:SetWidth(190); split:SetHeight(26); split:SetPoint("TOP", panel, "TOP", 0, -39); split:SetText("Split Stack")
+    split:SetScript("OnClick", function() WorldNav:OpenStackSplit() end)
+    local back = CreateFrame("Button", "WoWXItemOptionsBack", panel, "UIPanelButtonTemplate")
+    back:SetWidth(190); back:SetHeight(26); back:SetPoint("TOP", split, "BOTTOM", 0, -8); back:SetText("Back")
+    back:SetScript("OnClick", returnInventory)
+    panel.buttons = { split, back }
+    panel:Hide()
+    self.optionsFrame = panel
+    return panel
+end
+
+function WorldNav:OpenItemOptions(navigator, kind)
+    if not usable() or not navigator.currentFrame then return end
+    self.returnKind, self.returnIndex, self.selectedItem = kind, navigator.index, navigator.currentFrame
+    local panel = self:EnsureItemOptions()
+    panel:Show()
+    Mode:Enter("itemoptions")
+end
+
+function WorldNav:OpenStackSplit()
+    if not usable() then return end
+    local button = self.selectedItem
+    local parent = button and button.GetParent and button:GetParent()
+    local bag, slot = parent and parent.GetID and parent:GetID(), button and button.GetID and button:GetID()
+    if CursorHasItem and CursorHasItem() then GPX:Print("Place the held item before splitting a stack."); return end
+    if not bag or not slot or not GetContainerItemInfo then GPX:Print("Select an item stack first."); return end
+    local texture, count, locked = GetContainerItemInfo(bag, slot)
+    if not texture or not count or count < 2 or locked then GPX:Print("Select an unlocked stack of at least two items."); return end
+    if not OpenStackSplitFrame or not SplitContainerItem or not StackSplitFrame
+        or not StackSplitOkayButton or not StackSplitLeftButton or not StackSplitRightButton then
+        GPX:Print("Stack splitting is unavailable on this client."); return
+    end
+    -- This is the same owner callback used by the 3.3.5 container template.
+    button.SplitStack = function(owner, amount)
+        SplitContainerItem(owner:GetParent():GetID(), owner:GetID(), amount)
+    end
+    if not self.splitHooked then
+        StackSplitFrame:HookScript("OnHide", function(splitFrame)
+            if not WorldNav.splitOpen then return end
+            WorldNav.splitOpen = nil
+            if splitFrame.EnableKeyboard then splitFrame:EnableKeyboard(WorldNav.splitKeyboardWasEnabled) end
+            WorldNav.splitKeyboardWasEnabled = nil
+            WorldNav:ScheduleSplitReturn()
+        end)
+        self.splitHooked = true
+    end
+    self.optionsFrame:Hide()
+    OpenStackSplitFrame(count, button, "BOTTOMRIGHT", "TOPRIGHT")
+    if not StackSplitFrame:IsShown() then returnInventory(); return end
+    self.splitKeyboardWasEnabled = true
+    if StackSplitFrame.IsKeyboardEnabled then self.splitKeyboardWasEnabled = StackSplitFrame:IsKeyboardEnabled() end
+    self.splitOpen = true
+    -- The client's split dialog otherwise consumes numeric D-pad keys as text.
+    if StackSplitFrame.EnableKeyboard then StackSplitFrame:EnableKeyboard(false) end
+    Mode:Enter("splitstack")
+end
+
+function WorldNav:ScheduleSplitReturn()
+    if not self.splitReturnTimer then
+        local timer = CreateFrame("Frame")
+        timer:SetScript("OnUpdate", function(selfTimer)
+            selfTimer:Hide()
+            if Mode.activeContext == "splitstack" and usable() then returnInventory() end
+        end)
+        self.splitReturnTimer = timer
+    end
+    self.splitReturnTimer:Show()
+end
+
+Mode:RegisterContext("itemoptions", {
+    label = "Item Options", columns = 1,
+    isAvailable = function() return usable() and WorldNav.optionsFrame and WorldNav.optionsFrame:IsShown() end,
+    getItems = function() return WorldNav.optionsFrame and WorldNav.optionsFrame.buttons or {} end,
+    onCancel = returnInventory,
+    getIndicatorText = function() return "Choose an option or cancel to return to the item." end,
+})
+
+Mode:RegisterContext("splitstack", {
+    label = "Split Stack", directConfirm = true,
+    directionTargets = { LEFT = "StackSplitLeftButton", DOWN = "StackSplitLeftButton",
+        RIGHT = "StackSplitRightButton", UP = "StackSplitRightButton" },
+    isAvailable = function() return usable() and StackSplitFrame and StackSplitFrame:IsShown() and StackSplitOkayButton end,
+    getItems = function() return StackSplitOkayButton and { StackSplitOkayButton } or {} end,
+    onCancel = function()
+        if StackSplitFrameCancel_Click then StackSplitFrameCancel_Click()
+        elseif StackSplitFrame then StackSplitFrame:Hide() end
+    end,
+    getIndicatorText = function() return "D-pad: change amount    Confirm: split    Cancel: return" end,
+})
 
 Mode:RegisterContext("quest", {
     label = "Conversation", columns = 1, directConfirm = true,
@@ -144,6 +262,10 @@ function WorldNav:AttachInventory(frame, kind)
     frame:HookScript("OnHide", function()
         if Mode.activeContext == kind then
             Mode:Exit()
+        elseif WorldNav.returnKind == kind and (Mode.activeContext == "itemoptions" or Mode.activeContext == "splitstack") then
+            if WorldNav.optionsFrame then WorldNav.optionsFrame:Hide() end
+            if WorldNav.splitOpen and StackSplitFrame then StackSplitFrame:Hide() end
+            Mode:Exit()
         end
     end)
 end
@@ -155,8 +277,13 @@ WorldNav:AttachInventory(Bags.bankWindow, "bank")
 -- Reconcile after Blizzard's event handlers finish constructing dialog buttons.
 local events = CreateFrame("Frame")
 for _, event in ipairs({"GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_DETAIL",
-    "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_ITEM_UPDATE", "PLAYER_REGEN_ENABLED"}) do events:RegisterEvent(event) end
+    "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_ITEM_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED"}) do events:RegisterEvent(event) end
 events:SetScript("OnEvent", function(self, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        if WorldNav.optionsFrame then WorldNav.optionsFrame:Hide() end
+        if WorldNav.splitOpen and StackSplitFrame then StackSplitFrame:Hide() end
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" then
         WorldNav:AttachInventory(Bags.bagWindow, "bags")
         WorldNav:AttachInventory(Bags.bankWindow, "bank")
@@ -192,12 +319,14 @@ events:Hide()
 
 -- Bag updates can filter or remove the selected slot while the window is open.
 local inventoryEvents = CreateFrame("Frame")
-for _, event in ipairs({"BAG_UPDATE", "PLAYERBANKSLOTS_CHANGED"}) do inventoryEvents:RegisterEvent(event) end
+for _, event in ipairs({"BAG_UPDATE", "PLAYERBANKSLOTS_CHANGED", "CURSOR_UPDATE"}) do inventoryEvents:RegisterEvent(event) end
 inventoryEvents:SetScript("OnEvent", function(self) self:Show() end)
 inventoryEvents:SetScript("OnUpdate", function(self)
     self:Hide()
     if usable() and (Mode.activeContext == "bags" or Mode.activeContext == "bank") then
         Mode:SetFocus(Mode.index)
+        Mode:PositionFocusRing()
+        Mode:UpdateIndicator()
     end
 end)
 inventoryEvents:Hide()

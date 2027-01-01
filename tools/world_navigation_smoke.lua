@@ -1,5 +1,6 @@
 local methods, allFrames, bindings = {}, {}, {}
 local combat = false
+local holding = false
 local interactionActive = true
 local meta = {__index = function(_, k) if k:sub(1,1) == "_" or k=="GPXFocusRing" then return nil end return methods[k] or function() end end}
 function CreateFrame(_, name, parent, template)
@@ -16,6 +17,15 @@ function methods:IsShown() return self.shown end
 function methods:IsVisible() local p=rawget(self,"parent"); return self.shown and (not p or p:IsVisible()) end
 function methods:IsEnabled() return self.enabled~=false end
 function methods:GetName() return self.name end
+function methods:GetParent() return self.parent end
+function methods:GetID() return self.id or 1 end
+function methods:Click(mouse) if self.scripts.OnClick then self.scripts.OnClick(self, mouse) end end
+function methods:SetText(text) self.text=text end
+function methods:EnableKeyboard(value) self.keyboard=value end
+function methods:IsKeyboardEnabled() return self.keyboard ~= false end
+function methods:GetLeft() return 100 end
+function methods:GetRight() return 142 end
+function methods:GetEffectiveScale() return 1 end
 function methods:CreateFontString() return CreateFrame('FontString',nil,self) end
 function methods:SetAttribute(k,v) self.attrs[k]=v end
 function methods:GetFrameLevel() return 1 end
@@ -25,6 +35,9 @@ function methods:GetVerticalScrollRange() return 300 end
 function methods:GetTop() return 100 end
 function methods:GetBottom() return 0 end
 function InCombatLockdown() return combat end
+function CursorHasItem() return holding end
+function GetContainerItemInfo() return 'icon', 10, false end
+function SplitContainerItem(_,_,amount) holding=true; _G.splitAmount=amount end
 function GetBindingKey(command) if command=='JUMP' then return 'SPACE','F11' end end
 function GetBindingAction(key) if key=='SPACE' then return interactionActive and 'INTERACTTARGET' or 'JUMP' elseif key=='F11' then return 'OTHER' end end
 function RegisterStateDriver(frame,state,condition) frame.driver={state,condition} end
@@ -38,7 +51,9 @@ GamePadX={db={enabled=true},ActionButtons={}}
 function GamePadX:IsControllerEnabled() return true end
 function GamePadX:GetProfile() return {setup=setup} end
 function GamePadX:GetConfiguredActionButtonCount() return 9 end
-function GamePadX:GetCombatSlotLabels() return {'X','Y','B','Back','Start','D-Left','D-Up','D-Right','D-Down'} end
+function GamePadX:GetConfirmLabel(style) return style=='switch' and 'B' or (style=='playstation' and 'Cross' or 'A') end
+function GamePadX:Print(message) self.lastMessage=message end
+function GamePadX:GetCombatSlotLabels(style) if style=='switch' then return {'B','A','Y','X','Minus','Plus','D-Left','D-Up','D-Right'} elseif style=='playstation' then return {'Square','Triangle','Circle','Share','Options','D-Left','D-Up','D-Right','D-Down'} end return {'X','Y','B','Back','Start','D-Left','D-Up','D-Right','D-Down'} end
 function GamePadX:GetSetupActionKey(s,i) return s.actionKeys[i] end
 local Bags=GamePadX.ActionButtons
 function Bags:EnsureBagWindow()
@@ -70,8 +85,44 @@ assert(bindings['6'][1]=='WoWXUIModeLeft' and bindings['7'][1]=='WoWXUIModeUp' a
 assert(bindings['0'][1]=='BagItem1' and bindings['0'][2]=='LeftButton')
 assert(not interactionActive and bindings.SPACE[1]=='BagItem1' and bindings.SPACE[2]=='LeftButton' and not bindings.F11)
 assert(bindings['1'][1]=='BagItem1' and bindings['1'][2]=='RightButton')
+assert(bindings['2'][1]=='WoWXUIModeOptions' and bindings['3'][1]=='WoWXUIModeCancel')
+assert(mode.focusRing and mode.focusRing.shown and mode.focusRing.parent==UIParent)
+holding=true; mode:PositionFocusRing(); mode:UpdateIndicator()
+assert(mode.focusRing.status.shown and mode.indicatorDetail.text:find('Place held item',1,true))
+holding=false; mode:PositionFocusRing(); assert(not mode.focusRing.status.shown)
+
 mode:Move('DOWN');assert(mode.currentFrame:GetName()=='BagItem9' and bag._wowxGrid.offset==8 and bindings['0'][1]=='BagItem9')
 mode:Move('RIGHT');assert(mode.currentFrame:GetName()=='BagItem10' and bindings['1'][1]=='BagItem10')
+-- Y opens options, B returns, and splitting uses the native stack controls.
+mode:HandleAction('OPTIONS');assert(mode.activeContext=='itemoptions' and GamePadX.WorldNavigation.optionsFrame.shown)
+assert(bindings['3'][1]=='WoWXUIModeCancel');_G[bindings['3'][1]]:Click('LeftButton');assert(mode.activeContext=='bags' and mode.index==10)
+StackSplitFrame=CreateFrame('Frame','StackSplitFrame',UIParent);StackSplitFrame:Hide()
+StackSplitLeftButton=CreateFrame('Button','StackSplitLeftButton',StackSplitFrame)
+StackSplitRightButton=CreateFrame('Button','StackSplitRightButton',StackSplitFrame)
+StackSplitOkayButton=CreateFrame('Button','StackSplitOkayButton',StackSplitFrame)
+function OpenStackSplitFrame(count,owner) StackSplitFrame.owner=owner;StackSplitFrame.split=1;StackSplitFrame:Show() end
+function StackSplitFrameCancel_Click() StackSplitFrame:Hide() end
+StackSplitRightButton:SetScript('OnClick',function() StackSplitFrame.split=StackSplitFrame.split+1 end)
+StackSplitOkayButton:SetScript('OnClick',function() StackSplitFrame:Hide();StackSplitFrame.owner:SplitStack(StackSplitFrame.split) end)
+mode:HandleAction('OPTIONS');holding=true;GamePadX.WorldNavigation.optionsFrame.buttons[1]:Click('LeftButton')
+assert(mode.activeContext=='itemoptions' and GamePadX.lastMessage:find('Place the held item',1,true))
+holding=false;GamePadX.WorldNavigation.optionsFrame.buttons[1]:Click('LeftButton')
+assert(mode.activeContext=='splitstack' and not StackSplitFrame.keyboard and bindings['F7']==nil)
+assert(bindings['7'][1]=='StackSplitRightButton' and bindings.SPACE[1]=='StackSplitOkayButton')
+_G[bindings['3'][1]]:Click('LeftButton')
+assert(not StackSplitFrame.shown and StackSplitFrame.keyboard and not holding)
+GamePadX.WorldNavigation.splitReturnTimer.scripts.OnUpdate(GamePadX.WorldNavigation.splitReturnTimer,0.1)
+assert(mode.activeContext=='bags' and mode.index==10)
+mode:HandleAction('OPTIONS');GamePadX.WorldNavigation.optionsFrame.buttons[1]:Click('LeftButton')
+_G[bindings['7'][1]]:Click('LeftButton');_G[bindings.SPACE[1]]:Click('LeftButton')
+assert(holding and splitAmount==2 and not StackSplitFrame.shown and StackSplitFrame.keyboard)
+GamePadX.WorldNavigation.splitReturnTimer.scripts.OnUpdate(GamePadX.WorldNavigation.splitReturnTimer,0.1)
+assert(mode.activeContext=='bags' and mode.index==10)
+mode:PositionFocusRing();assert(mode.focusRing.status.shown)
+holding=false
+setup.deviceId='playstation';local ps=mode:GetNavigationKeys();assert(ps.face.useLabel=='Square' and ps.use=='1' and ps.options=='2' and ps.cancelFace=='3')
+setup.deviceId='switch';local sw=mode:GetNavigationKeys();assert(sw.face.useLabel=='Y' and sw.use=='3' and sw.options=='4' and sw.cancelFace=='2')
+setup.deviceId='xbox'
 bag:Hide();assert(not mode.activeContext and not next(bindings))
 setup.actionKeys[6]='F6';setup.actionKeys[7]='F7';setup.actionKeys[8]='F8';setup.actionKeys[9]='F9'
 bag:Show();assert(bindings.F6[1]=='WoWXUIModeLeft' and bindings.F7[1]=='WoWXUIModeUp' and not bindings['6'])
@@ -99,4 +150,4 @@ local before=clears;mode.combatEvents.scripts.OnEvent(nil,'PLAYER_REGEN_DISABLED
 assert(not mode.activeContext and clears==before and not next(bindings))
 combat=false;mode.combatEvents.scripts.OnEvent(nil,'PLAYER_REGEN_ENABLED')
 assert(not next(bindings) and not mode.deferredFocus)
-print('D-pad remapping, bag/bank focus, scroll, direct item actions, quest transitions, and combat cleanup: PASS')
+print('Visible selector, held item state, controller face mapping, item options, stack split, quest navigation and combat cleanup: PASS')

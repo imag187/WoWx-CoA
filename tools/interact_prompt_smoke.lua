@@ -1,5 +1,5 @@
 local methods, frames, bindings, states = {}, {}, {}, {}
-local combat, near, hostile, npc, controller = false, true, false, true, true
+local combat, near, hostile, npc, controller, holding = false, true, false, true, true, false
 local meta={__index=function(_,k) if k:sub(1,1)=='_' then return nil end return methods[k] or function() end end}
 function CreateFrame(_,name,parent,template)
  local f=setmetatable({name=name,parent=parent,template=template,shown=true,scripts={},events={},attrs={}},meta)
@@ -20,6 +20,7 @@ function methods:GetTop() return 220 end
 function methods:SetPoint(...) self.point={...} end
 function RegisterStateDriver(frame,state,condition) states[frame]={state,condition} end
 function InCombatLockdown() return combat end
+function CursorHasItem() return holding end
 function ClearOverrideBindings(owner) assert(not combat); for key,v in pairs(bindings) do if v.owner==owner then bindings[key]=nil end end end
 function SetOverrideBinding(owner,_,key,action) assert(not combat);bindings[key]={owner=owner,action=action} end
 function GetBindingAction(key,override)
@@ -58,6 +59,8 @@ assert(p.owner.template=='SecureHandlerStateTemplate' and states[p.owner][2]=='[
 assert(p.owner.attrs['_onstate-combat']:find('self:ClearBindings()',1,true))
 p:Update();assert(bindings['1'].action=='INTERACTTARGET' and p.label.text=='[X] Interact' and p.display.shown)
 assert(p.display.point[4]==300 and p.display.point[5]==228)
+holding=true;p:Update();assert(not bindings['1'] and not p.display.shown)
+holding=false;p:Update();assert(bindings['1'].action=='INTERACTTARGET')
 near=false;p:Update();assert(not bindings['1'] and not p.display.shown and GetBindingAction('1',true)=='ACTIONBUTTON1')
 near=true;setup.interactKey='SPACE';p:Update();assert(bindings.SPACE.action=='INTERACTTARGET' and p.label.text=='[A] Interact')
 GamePadX.UIMode:Enter('bags');assert(not bindings.SPACE and not p.display.shown)

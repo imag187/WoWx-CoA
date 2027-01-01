@@ -12,6 +12,7 @@ local hiddenActions = {
     RIGHT = "Right",
     CONFIRM = "Confirm",
     CANCEL = "Cancel",
+    OPTIONS = "Options",
     NEXT_WINDOW = "NextWindow",
     PREV_WINDOW = "PrevWindow",
 }
@@ -45,6 +46,7 @@ function Mode:Create()
     combatEvents:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" and Mode.activeContext then
             Mode.deferredFocus, Mode.deferredContext = Mode.currentFrame, Mode.focusContext
+            if Mode.focusRing then Mode.focusRing:Hide() end
             Mode.currentFrame, Mode.focusContext, Mode.index, Mode.activeContext, Mode.returnContext = nil, nil, nil, nil, nil
             Mode:UpdateIndicator()
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -141,44 +143,85 @@ function Mode:GetContextItems(name)
     return context.items or {}
 end
 
-function Mode:EnsureFocusRing(frame)
-    if frame.GPXFocusRing then
-        return frame.GPXFocusRing
-    end
-
-    local ring = CreateFrame("Frame", nil, frame)
-    ring:SetFrameLevel(frame:GetFrameLevel() + 8)
-    ring:SetPoint("TOPLEFT", frame, "TOPLEFT", -4, 4)
-    ring:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -4)
-    createBackdrop(ring)
+function Mode:EnsureFocusRing()
+    if self.focusRing then return self.focusRing end
+    -- This overlay is anchored only to UIParent coordinates, so it remains
+    -- above item chrome without parenting to a protected inventory button.
+    local ring = CreateFrame("Frame", "WoWXNavigationSelector", UIParent)
+    ring:SetFrameStrata("TOOLTIP")
+    ring:SetFrameLevel(200)
+    ring:EnableMouse(false)
+    ring:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 3 })
+    ring:SetBackdropBorderColor(1, 0.84, 0.16, 1)
+    local status = ring:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    status:SetPoint("BOTTOM", ring, "TOP", 0, 5)
+    status:SetText("Holding item - place with confirm or mouse")
+    status:SetTextColor(1, 0.95, 0.45)
+    status:Hide()
+    ring.status = status
+    ring:SetScript("OnUpdate", function(selfRing, elapsed)
+        selfRing.elapsed = (selfRing.elapsed or 0) + elapsed
+        if selfRing.elapsed < 0.05 then return end
+        selfRing.elapsed = 0
+        Mode:PositionFocusRing()
+    end)
     ring:Hide()
-    frame.GPXFocusRing = ring
+    self.focusRing = ring
     return ring
 end
 
-function Mode:ShowFocus(frame)
-    if not frame then
-        return
-    end
-
-    local ring = self:EnsureFocusRing(frame)
-    ring:Show()
-    if frame.LockHighlight then
-        frame:LockHighlight()
+function Mode:PositionFocusRing()
+    local ring, frame = self.focusRing, self.currentFrame
+    if not ring or not frame then return end
+    if frame.IsVisible and not frame:IsVisible() then ring:Hide(); return end
+    local left, right = frame:GetLeft(), frame:GetRight()
+    local top, bottom = frame:GetTop(), frame:GetBottom()
+    if not left or not right or not top or not bottom then return end
+    local scale = (frame:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    ring:ClearAllPoints()
+    ring:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * scale - 3, top * scale + 3)
+    ring:SetWidth(math.max(1, (right - left) * scale + 6))
+    ring:SetHeight(math.max(1, (top - bottom) * scale + 6))
+    if (self.activeContext == "bags" or self.activeContext == "bank") and CursorHasItem and CursorHasItem() then
+        ring.status:Show()
+    else
+        ring.status:Hide()
     end
 end
 
-function Mode:HideFocus(frame)
-    if not frame then
-        return
-    end
+function Mode:ShowFocus(frame)
+    if not frame then return end
+    local ring = self:EnsureFocusRing()
+    self:PositionFocusRing()
+    ring:Show()
+    if frame.LockHighlight then frame:LockHighlight() end
+end
 
-    if frame.GPXFocusRing then
-        frame.GPXFocusRing:Hide()
+function Mode:HideFocus(frame)
+    if self.focusRing then self.focusRing:Hide() end
+    if frame and frame.UnlockHighlight then frame:UnlockHighlight() end
+end
+
+function Mode:GetFaceControls(setup)
+    local styleId = GPX.GetEffectiveControllerStyleId and GPX:GetEffectiveControllerStyleId(setup) or setup.deviceId
+    local labels = GPX:GetCombatSlotLabels(styleId)
+    local choices = {
+        xbox = { use = "X", options = "Y", cancel = "B" },
+        playstation = { use = "Square", options = "Triangle", cancel = "Circle" },
+        switch = { use = "Y", options = "X", cancel = "A" },
+    }
+    local selected = choices[styleId] or {}
+    local found = { useLabel = selected.use or "Use", optionsLabel = selected.options or "Options", cancelLabel = selected.cancel or "Back" }
+    for i = 1, GPX:GetConfiguredActionButtonCount(setup) do
+        local label, key = labels[i], GPX:GetSetupActionKey(setup, i)
+        for _, role in ipairs({ "use", "options", "cancel" }) do
+            if label and label == selected[role] and key then found[role] = key end
+        end
     end
-    if frame.UnlockHighlight then
-        frame:UnlockHighlight()
-    end
+    if not selected.use then found.use = GPX:GetSetupActionKey(setup, 1) end
+    if not selected.options then found.options = GPX:GetSetupActionKey(setup, 2) end
+    if not selected.cancel then found.cancel = GPX:GetSetupActionKey(setup, 3) end
+    return found
 end
 
 function Mode:GetNavigationKeys()
@@ -200,6 +243,12 @@ function Mode:GetNavigationKeys()
         nextWindow = setup.modifiers and setup.modifiers[2] or nil,
         prevWindow = setup.modifiers and setup.modifiers[3] or nil,
     }
+
+    if GPX:IsControllerEnabled() then
+        local face = self:GetFaceControls(setup)
+        nav.use, nav.options, nav.cancelFace = face.use, face.options, face.cancel
+        nav.face = face
+    end
 
     for slotIndex = 1, actionCount do
         local label = slotLabels[slotIndex]
@@ -231,23 +280,21 @@ function Mode:ApplyBindings()
     local context = self:GetContext(self.activeContext)
     local direct = context and context.directConfirm
     local target = self.currentFrame and self.currentFrame.GetName and self.currentFrame:GetName()
-    local secondary
-    if direct and context.inventory then
-        local profile = GPX:GetProfile()
-        local setup = profile and profile.setup
-        secondary = setup and GPX:GetSetupActionKey(setup, 1)
-    end
+    local secondary = direct and context.inventory and nav.use or nil
+    local directions = context and context.directionTargets or {}
     -- In addition to the setup's confirm key, honor real, currently active
     -- Jump bindings (for example SPACE from AntiMicroX). Do not steal keys
     -- that another override currently maps to a different action.
     local jumpKeys = GetBindingKey and GetBindingAction and { GetBindingKey("JUMP") } or {}
     local bindingMap = {
-        { key = nav.up, action = "UP" },
-        { key = nav.down, action = "DOWN" },
-        { key = nav.left, action = "LEFT" },
-        { key = nav.right, action = "RIGHT" },
+        { key = nav.up, action = "UP", target = directions.UP },
+        { key = nav.down, action = "DOWN", target = directions.DOWN },
+        { key = nav.left, action = "LEFT", target = directions.LEFT },
+        { key = nav.right, action = "RIGHT", target = directions.RIGHT },
         { key = nav.confirm, action = "CONFIRM", target = direct and target or nil, click = "LeftButton", skip = direct and not target },
         { key = secondary, target = target, click = "RightButton", skip = not target },
+        { key = context and context.onOptions and nav.options, action = "OPTIONS" },
+        { key = nav.cancelFace, action = "CANCEL" },
         { key = nav.cancel, action = "CANCEL" },
         { key = nav.nextWindow, action = "NEXT_WINDOW" },
         { key = nav.prevWindow, action = "PREV_WINDOW" },
@@ -311,6 +358,7 @@ end
 function Mode:Exit()
     if InCombatLockdown and InCombatLockdown() then
         self.deferredFocus = self.currentFrame or self.deferredFocus
+        if self.focusRing then self.focusRing:Hide() end
         self.deferredContext = self.focusContext or self.deferredContext
         self.currentFrame, self.focusContext, self.index, self.activeContext, self.returnContext = nil, nil, nil, nil, nil
         self:UpdateIndicator()
@@ -494,6 +542,9 @@ function Mode:HandleAction(action)
         self:Confirm()
     elseif action == "CANCEL" then
         self:Cancel()
+    elseif action == "OPTIONS" then
+        local context = self:GetContext(self.activeContext)
+        if context and context.onOptions then context.onOptions(self) end
     elseif action == "NEXT_WINDOW" then
         self:SwitchWindow(1)
     elseif action == "PREV_WINDOW" then
