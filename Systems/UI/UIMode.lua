@@ -237,6 +237,10 @@ function Mode:ApplyBindings()
         local setup = profile and profile.setup
         secondary = setup and GPX:GetSetupActionKey(setup, 1)
     end
+    -- In addition to the setup's confirm key, honor real, currently active
+    -- Jump bindings (for example SPACE from AntiMicroX). Do not steal keys
+    -- that another override currently maps to a different action.
+    local jumpKeys = GetBindingKey and GetBindingAction and { GetBindingKey("JUMP") } or {}
     local bindingMap = {
         { key = nav.up, action = "UP" },
         { key = nav.down, action = "DOWN" },
@@ -250,6 +254,13 @@ function Mode:ApplyBindings()
         { key = "ESCAPE", action = "CANCEL" },
     }
 
+    for index = #jumpKeys, 1, -1 do
+        local key = jumpKeys[index]
+        if GetBindingAction(key, true) == "JUMP" then
+            table.insert(bindingMap, 6, { key = key, action = "CONFIRM", target = direct and target or nil,
+                click = "LeftButton", skip = direct and not target })
+        end
+    end
     local seen = {}
     for _, entry in ipairs(bindingMap) do
         if not entry.skip and entry.key and entry.key ~= "" and not seen[entry.key] then
@@ -370,8 +381,12 @@ function Mode:Enter(contextName, opts)
     if not self:IsContextAvailable(contextName) then
         return
     end
-
+    -- Suppress interaction until navigation owns the context; binding-change
+    -- events must not recreate it while its override is being cleared.
+    local interaction = GPX.InteractPrompt
+    if interaction and interaction.Clear then interaction.suspended = true; interaction:Clear() end
     self.activeContext = contextName
+    if interaction then interaction.suspended = nil end
     self.returnContext = opts and opts.returnContext or nil
     self:SetFocus((opts and opts.index) or self:FindFirstVisibleIndex(self:GetContextItems(contextName)))
     self:ApplyBindings()

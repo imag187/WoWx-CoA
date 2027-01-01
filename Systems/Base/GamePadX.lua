@@ -214,6 +214,7 @@ GPX.defaults = {
             keepStanceBar = true,
             keepPetBar = true,
             showPetBar = true,
+            showInteractPrompt = true,
             showBagBar = true,
             showProgress = true,
             progressLocked = true,

@@ -1445,6 +1445,7 @@ function UI:CreateFrame()
         { key = "recal", label = "Recalibrate", click = function() GPX:OpenSetupWizard("recal") end },
         { key = "reload", label = "Reapply Binds", click = function() GPX:ClearBindings() GPX:ApplyBindings() UI:Refresh() end },
         { key = "toggleMinimap", label = "Minimap Button", click = function() if GPX.MinimapButton then GPX.MinimapButton:Toggle() end UI:Refresh() end },
+        { key = "toggleInteract", label = "World Interact", option = true, click = function() if GPX.InteractPrompt then GPX.InteractPrompt:Toggle() end UI:Refresh() end },
     }
 
     for index, spec in ipairs(specs) do
@@ -1724,6 +1725,7 @@ function UI:CreateFrame()
 
     frame.mappingButtons = {}
     local mappingFields = {
+        { field = "interact", label = "Interact" },
         { field = "jump", label = "Confirm / Jump" },
         { field = "menu", label = "Menu" },
         { field = "look", label = "Look" },
@@ -1750,8 +1752,14 @@ function UI:CreateFrame()
         button:SetHeight(22)
         button.field = entry.field
         button.baseLabel = entry.label
-        button:SetScript("OnClick", function(self)
-            UI:StartInputCapture(self.field)
+        if entry.field == "interact" then button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        button:SetScript("OnClick", function(self, mouseButton)
+            if self.field == "interact" and mouseButton == "RightButton" then
+                UI:SetMappingValue("interact", nil)
+                UI:Refresh()
+            else
+                UI:StartInputCapture(self.field)
+            end
         end)
         frame.mappingButtons[entry.field] = button
         frame.navOrder[#frame.navOrder + 1] = button
@@ -1908,6 +1916,9 @@ function UI:RefreshUtilityButtons()
         end
         if self.frame.barOptions.togglePet then
             self.frame.barOptions.togglePet:SetText((cfg.showPetBar ~= false) and "Pet Bar: On" or "Pet Bar: Off")
+        end
+        if self.frame.barOptions.toggleInteract then
+            self.frame.barOptions.toggleInteract:SetText((cfg.showInteractPrompt ~= false) and "World Interact: On" or "World Interact: Off")
         end
     end
 end
@@ -2876,6 +2887,7 @@ function UI:GetActiveMappingFields()
     local fields = {}
 
     if controllerEnabled then
+        fields[#fields + 1] = { field = "interact", label = "Interact" }
         fields[#fields + 1] = { field = "mod1", label = "Mod 1" }
         fields[#fields + 1] = { field = "mod2", label = "Mod 2" }
         fields[#fields + 1] = { field = "mod3", label = "Mod 3" }
@@ -2964,7 +2976,9 @@ function UI:GetMappingValue(field)
     end
     if not setup then return "--" end
 
-    if field == "jump" then
+    if field == "interact" then
+        return setup.interactKey or GPX:GetSetupActionKey(setup, 1) or "--"
+    elseif field == "jump" then
         return setup.jumpKey or "--"
     elseif field == "menu" then
         return setup.menuKey or "--"
@@ -3022,7 +3036,9 @@ function UI:SetMappingValue(field, value)
         setup.modifiers = effective
     end
 
-    if field == "jump" then
+    if field == "interact" then
+        setup.interactKey = value
+    elseif field == "jump" then
         setup.jumpKey = value
     elseif field == "menu" then
         setup.menuKey = value
@@ -3129,7 +3145,8 @@ function UI:RefreshMappingButtons()
             if #short > 12 then short = string.sub(short, 1, 10) .. ".." end
             button:SetText(title .. ": " .. short)
             button.mappingDetails = title .. "\nCurrent: " .. (keys and (#keys > 0 and table.concat(keys, ", ") or "Not bound") or tostring(value))
-                .. "\nConfigured: " .. tostring(self:GetMappingValue(entry.field)) .. "\nClick to change."
+                .. "\nConfigured: " .. tostring(self:GetMappingValue(entry.field))
+                .. (entry.field == "interact" and "\nClick to change; right-click for default." or "\nClick to change.")
             button:SetScript("OnEnter", function(selfButton)
                 GameTooltip:SetOwner(selfButton, "ANCHOR_RIGHT")
                 for line in string.gmatch(selfButton.mappingDetails or "", "[^\n]+") do GameTooltip:AddLine(line) end

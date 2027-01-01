@@ -45,7 +45,7 @@ end
 dofile("Systems/UI/SettingsUI.lua")
 local ui=GamePadX.SettingsUI
 ui:CreateFrame()
-local actionKeys={'toggleMode','lockBar','buttonEdit','resetBar','toggleProgress','togglePet','layoutProfiles','spellbook','focusBar','menuNav','init','recal','reload','toggleMinimap'}
+local actionKeys={'toggleMode','lockBar','buttonEdit','resetBar','toggleProgress','togglePet','layoutProfiles','spellbook','focusBar','menuNav','init','recal','reload','toggleMinimap','toggleInteract'}
 for i,key in ipairs(actionKeys) do
  local button=ui.frame.buttons[key]
  assert(button and button.width==154 and button.height==30)
@@ -53,6 +53,7 @@ for i,key in ipairs(actionKeys) do
 end
 assert(ui.frame.barOptions.toggleProgress==ui.frame.buttons.toggleProgress)
 assert(ui.frame.barOptions.togglePet==ui.frame.buttons.togglePet)
+assert(ui.frame.barOptions.toggleInteract==ui.frame.buttons.toggleInteract)
 print('General actions use one aligned grid: PASS')
 local scroll = ui.frame.classesScroll
 local scrollOffset = 0
@@ -152,6 +153,9 @@ setup.actionKeys={"Q","E","R"}
 assert(ui:GetMappingValue("action1")=="Q")
 assert(ui:SetMappingValue("action1","T") and setup.actionKeys[1]=="T" and setup.actionButtonCount==8)
 assert(not ui:SetMappingValue("action1","E") and setup.actionKeys[1]=="T")
+assert(ui:GetMappingValue("interact")=="T")
+assert(ui:SetMappingValue("interact","SPACE") and ui:GetMappingValue("interact")=="SPACE" and setup.actionKeys[1]=="T")
+assert(ui:SetMappingValue("interact",nil) and ui:GetMappingValue("interact")=="T")
 print("Keyboard-mapped controller key checks: PASS")
 
 -- A shared library must not change another character's selection.

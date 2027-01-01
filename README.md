@@ -14,7 +14,11 @@ With Python 3 installed, run `python tools/package_addon.py --addon . --output d
 
 ## Controller UI navigation
 
-With controller mode enabled, opening WoWX bags or bank, or talking to a quest NPC, gives the D-pad focus on that window. Directions follow the keys configured in WoWX setup (the default Xbox preset maps left/up/right/down to 6/7/8/9). Confirm uses the configured jump/confirm key; in bags and bank it picks up or places the selected item. Action 1 uses the selected item as a right-click, and the configured menu/cancel key closes the window. Quest conversations include dialogue choices, quest buttons, and selectable rewards. The focus follows the inventory scroll position. Navigation temporarily releases its keys when combat starts and can be reopened after combat. This first version does not yet navigate loot rolls or provide general-purpose targeting; verify it on your client.
+With controller mode enabled, opening WoWX bags or bank, or talking to a quest NPC, gives the D-pad focus on that window. Directions follow the keys configured in WoWX setup (the default Xbox preset maps left/up/right/down to 6/7/8/9). Confirm uses the configured jump/confirm key and any active Jump bindings, including Space; in bags and bank it picks up or places the selected item. Action 1 uses the selected item as a right-click, and the configured menu/cancel key closes the window. Quest conversations include dialogue choices, quest buttons, and selectable rewards. The focus follows the inventory scroll position. Navigation temporarily releases its keys when combat starts and can be reopened after combat. This first version does not yet navigate loot rolls or provide general-purpose targeting; verify it on your client.
+
+## World interaction
+
+In controller mode, select a friendly NPC and approach them: WoWX temporarily turns the Action 1 key into Interact with Target and shows its controller label. It restores the action when the target changes, a window opens, or combat begins. Configure a different key under Controller > Input Mapping > Interact; right-click that field to return to Action 1. General > World Interact turns this feature off. Keyboard mode uses the client's Interact with Target binding without changing it. The hint appears above the target nameplate when the client exposes it, otherwise by the target frame. The distance check is approximate, and the first version requires selecting the NPC.
 
 ## Practical Hardware Note
 

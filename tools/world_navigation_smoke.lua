@@ -1,5 +1,6 @@
 local methods, allFrames, bindings = {}, {}, {}
 local combat = false
+local interactionActive = true
 local meta = {__index = function(_, k) if k:sub(1,1) == "_" or k=="GPXFocusRing" then return nil end return methods[k] or function() end end}
 function CreateFrame(_, name, parent, template)
  local f=setmetatable({name=name,parent=parent,template=template,shown=true,scripts={},hooks={},events={},attrs={}},meta)
@@ -24,6 +25,8 @@ function methods:GetVerticalScrollRange() return 300 end
 function methods:GetTop() return 100 end
 function methods:GetBottom() return 0 end
 function InCombatLockdown() return combat end
+function GetBindingKey(command) if command=='JUMP' then return 'SPACE','F11' end end
+function GetBindingAction(key) if key=='SPACE' then return interactionActive and 'INTERACTTARGET' or 'JUMP' elseif key=='F11' then return 'OTHER' end end
 function RegisterStateDriver(frame,state,condition) frame.driver={state,condition} end
 local clears=0
 function ClearOverrideBindings() assert(not combat,'insecure binding clear in combat'); clears=clears+1; bindings={} end
@@ -58,12 +61,14 @@ local root=os.getenv('WOWX_NAV_TEST_ROOT') or '.'
 dofile(root..'/Systems/UI/UIMode.lua')
 dofile(root..'/Systems/UI/WorldNavigation.lua')
 local mode=GamePadX.UIMode
+GamePadX.InteractPrompt={Clear=function(self) assert(self.suspended); interactionActive=false end}
 assert(mode.owner.template=='SecureHandlerStateTemplate' and mode.owner.driver[2]=='[combat] combat; nocombat')
 assert(mode.owner.attrs['_onstate-combat']:find('self:ClearBindings()',1,true))
 local bag=Bags:EnsureBagWindow();bag:Show()
 assert(mode.activeContext=='bags' and mode.currentFrame:GetName()=='BagItem1')
 assert(bindings['6'][1]=='WoWXUIModeLeft' and bindings['7'][1]=='WoWXUIModeUp' and bindings['8'][1]=='WoWXUIModeRight' and bindings['9'][1]=='WoWXUIModeDown')
 assert(bindings['0'][1]=='BagItem1' and bindings['0'][2]=='LeftButton')
+assert(not interactionActive and bindings.SPACE[1]=='BagItem1' and bindings.SPACE[2]=='LeftButton' and not bindings.F11)
 assert(bindings['1'][1]=='BagItem1' and bindings['1'][2]=='RightButton')
 mode:Move('DOWN');assert(mode.currentFrame:GetName()=='BagItem9' and bag._wowxGrid.offset==8 and bindings['0'][1]=='BagItem9')
 mode:Move('RIGHT');assert(mode.currentFrame:GetName()=='BagItem10' and bindings['1'][1]=='BagItem10')
@@ -77,7 +82,7 @@ QuestTitleButton1=CreateFrame('Button','QuestTitleButton1',QuestFrameGreetingPan
 local watcher
 for _,f in ipairs(allFrames) do if f.events.QUEST_GREETING then watcher=f end end
 assert(watcher);watcher.scripts.OnEvent(watcher,'QUEST_GREETING');watcher.scripts.OnUpdate(watcher,.2)
-assert(mode.activeContext=='quest' and bindings['0'][1]=='QuestTitleButton1')
+assert(mode.activeContext=='quest' and bindings['0'][1]=='QuestTitleButton1' and bindings.SPACE[1]=='QuestTitleButton1')
 QuestFrameGreetingPanel:Hide(); QuestFrameDetailPanel=CreateFrame('Frame','QuestFrameDetailPanel',QuestFrame)
 QuestFrameAcceptButton=CreateFrame('Button','QuestFrameAcceptButton',QuestFrameDetailPanel)
 watcher.scripts.OnEvent(watcher,'QUEST_DETAIL');watcher.scripts.OnUpdate(watcher,.2)
