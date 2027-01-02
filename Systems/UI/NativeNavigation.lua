@@ -16,7 +16,23 @@ local function usable()
         and not (InCombatLockdown and InCombatLockdown())
 end
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
-local function collect(root)
+local merchantControls = {
+    MerchantPrevPageButton=true, MerchantNextPageButton=true,
+    MerchantFrameTab1=true, MerchantFrameTab2=true, MerchantFrameCloseButton=true,
+    MerchantRepairItemButton=true, MerchantRepairAllButton=true,
+    MerchantGuildBankRepairButton=true, MerchantBuyBackItemItemButton=true,
+}
+local function merchantItem(name)
+    return name and name:match("^MerchantItem%d+ItemButton$") ~= nil
+end
+local function spellItem(frame)
+    local name = frame and frame.GetName and frame:GetName()
+    return name and name:match("^SpellButton%d+$") ~= nil
+end
+local function merchantAllowed(name)
+    return merchantItem(name) or merchantControls[name] == true
+end
+local function collect(root, id)
     local result, seen = {}, {}
     local function walk(frame, depth)
         if not frame or seen[frame] or depth > 16 or not visible(frame) then return end
@@ -25,7 +41,8 @@ local function collect(root)
         local name = frame.GetName and frame:GetName()
         local enabled = not frame.IsEnabled or frame:IsEnabled()
         if (kind == "Button" or kind == "CheckButton") and name and _G[name] == frame
-            and enabled and enabled ~= 0 and frame.GetCenter then
+            and enabled and enabled ~= 0 and frame.GetCenter
+            and (id ~= "merchant" or merchantAllowed(name)) then
             local x,y = frame:GetCenter()
             if x and y then result[#result + 1] = frame end
         end
@@ -68,6 +85,20 @@ for _, spec in ipairs(specs) do
     local id, title, rootName = spec[1], spec[2], spec[3]
     Mode:RegisterContext(id, {
         label=title, directConfirm=true, findNext=nearest,
+        getFocusFrame=id == "merchant" and function(frame)
+            local name = frame and frame.GetName and frame:GetName()
+            if merchantItem(name) and frame.GetParent then
+                local parent = frame:GetParent()
+                local parentName = parent and parent.GetName and parent:GetName()
+                if parentName and parentName:match("^MerchantItem%d+$") then return parent end
+            end
+            return frame
+        end or nil,
+        isDirectConfirm=function(frame) return id ~= "nativespellbook" or not spellItem(frame) end,
+        getConfirmClick=function(frame)
+            local name = frame and frame.GetName and frame:GetName()
+            return id == "merchant" and merchantItem(name) and "RightButton" or "LeftButton"
+        end,
         onFocus=function(_, frame)
             -- Native hover handlers show the spell/item tooltip even though the
             -- physical mouse is elsewhere. Keep their own tooltip logic.
@@ -78,7 +109,7 @@ for _, spec in ipairs(specs) do
             local leave = frame.GetScript and frame:GetScript("OnLeave")
             if leave then pcall(leave, frame) end
         end,
-        onOptions=id == "nativespellbook" and function(_, frame)
+        onConfirm=id == "nativespellbook" and function(_, frame)
             frame = frame or Mode.currentFrame
             local name = frame and frame.GetName and frame:GetName()
             if not name or not name:match("^SpellButton%d+$") or not SpellBook_GetSpellID or not PickupSpell then return end
@@ -90,12 +121,11 @@ for _, spec in ipairs(specs) do
         end or nil,
         getIndicatorText=id == "nativespellbook" and function()
             local nav = Mode:GetNavigationKeys()
-            return "D-pad: Navigate   " .. tostring(nav.confirm or "Confirm") .. ": Cast / select   "
-                .. tostring(nav.face and nav.face.optionsLabel or "Options") .. ": Pick up spell   "
+            return "D-pad: Navigate   " .. tostring(nav.confirm or "Confirm") .. ": Pick up spell / select   "
                 .. tostring(nav.face and nav.face.cancelLabel or "Back") .. ": Back"
         end or nil,
-        isAvailable=function() return usable() and visible(_G[rootName]) and #collect(_G[rootName]) > 0 end,
-        getItems=function() return collect(_G[rootName]) end,
+        isAvailable=function() return usable() and visible(_G[rootName]) and #collect(_G[rootName], id) > 0 end,
+        getItems=function() return collect(_G[rootName], id) end,
         onCancel=function(navigator)
             local root = _G[rootName]
             if root and HideUIPanel then HideUIPanel(root) elseif root then root:Hide() end

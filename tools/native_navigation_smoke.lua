@@ -31,6 +31,8 @@ function mode:SwitchWindow() self.activeContext='bags' end
 MerchantFrame=CreateFrame('Frame','MerchantFrame');MerchantFrame:Hide()
 local a=CreateFrame('Button','MerchantItem1ItemButton',MerchantFrame);a.x=10;a.y=20
 local b=CreateFrame('Button','MerchantItem2ItemButton',MerchantFrame);b.x=50;b.y=20
+local currency=CreateFrame('Button','MerchantItem1ItemButtonCurrency1',MerchantFrame);currency.x=20;currency.y=20
+local page=CreateFrame('Button','MerchantNextPageButton',MerchantFrame);page.x=80;page.y=10
 local hidden=CreateFrame('Button','HiddenButton',MerchantFrame);hidden:Hide()
 SpellBookFrame=CreateFrame('Frame','SpellBookFrame');SpellBookFrame:Hide();SpellBookFrame.bookType='spell'
 SpellButton1=CreateFrame('CheckButton','SpellButton1',SpellBookFrame);SpellButton1.x=10;SpellButton1.y=20
@@ -47,13 +49,16 @@ MerchantFrame:Show()
 local watcher
 for _, f in ipairs(frames) do if f.events.MERCHANT_SHOW then watcher=f end end
 assert(watcher and watcher.scripts.OnUpdate);watcher.scripts.OnUpdate(watcher)
-assert(mode.activeContext=='merchant' and #contexts.merchant.getItems()==2)
+assert(mode.activeContext=='merchant' and #contexts.merchant.getItems()==3)
+assert(contexts.merchant.getConfirmClick(a)=='RightButton' and contexts.merchant.getConfirmClick(page)=='LeftButton')
+for _, v in ipairs(contexts.merchant.getItems()) do assert(v~=currency) end
 mode.currentFrame=a;assert(contexts.merchant.findNext(mode,contexts.merchant.getItems(),'RIGHT')==2)
 MerchantFrame:Hide();assert(mode.activeContext=='bags')
 SpellBookFrame:Show();watcher.scripts.OnUpdate(watcher)
 assert(mode.activeContext=='nativespellbook' and #contexts.nativespellbook.getItems()==1)
 mode.currentFrame=SpellButton1;contexts.nativespellbook.onFocus(mode,SpellButton1);assert(hovered)
-contexts.nativespellbook.onOptions(mode);assert(picked==11 and book=='spell')
+assert(not contexts.nativespellbook.isDirectConfirm(SpellButton1))
+contexts.nativespellbook.onConfirm(mode,SpellButton1);assert(picked==11 and book=='spell')
 contexts.nativespellbook.onBlur(mode,SpellButton1);assert(not hovered)
 SpellBookFrame:Hide();assert(mode.activeContext=='bags')
 print('Native merchant and spellbook focus, tooltip, pickup, spatial navigation and close: PASS')

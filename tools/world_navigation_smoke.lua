@@ -76,6 +76,7 @@ local root=os.getenv('WOWX_NAV_TEST_ROOT') or '.'
 dofile(root..'/Systems/UI/UIMode.lua')
 dofile(root..'/Systems/UI/WorldNavigation.lua')
 local mode=GamePadX.UIMode
+for _, id in ipairs(mode.windowOrder) do assert(id ~= 'bar', 'pager must not be a normal window target') end
 GamePadX.InteractPrompt={Clear=function(self) assert(self.suspended); interactionActive=false end}
 assert(mode.owner.template=='SecureHandlerStateTemplate' and mode.owner.driver[2]=='[combat] combat; nocombat')
 assert(mode.owner.attrs['_onstate-combat']:find('self:ClearBindings()',1,true))

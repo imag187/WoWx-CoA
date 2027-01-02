@@ -32,7 +32,7 @@ function Mode:Create()
     end
 
     self.contexts = {}
-    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "nativespellbook", "settings", "bar", "spellbook", "menu" }
+    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "nativespellbook", "settings", "spellbook", "menu" }
     self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent, "SecureHandlerStateTemplate")
     -- Release temporary navigation overrides inside the secure environment as
     -- combat starts, before insecure code can change bindings.
@@ -173,6 +173,8 @@ end
 function Mode:PositionFocusRing()
     local ring, frame = self.focusRing, self.currentFrame
     if not ring or not frame then return end
+    local context = self:GetContext(self.activeContext)
+    if context and context.getFocusFrame then frame = context.getFocusFrame(frame) or frame end
     if frame.IsVisible and not frame:IsVisible() then ring:Hide(); return end
     local left, right = frame:GetLeft(), frame:GetRight()
     local top, bottom = frame:GetTop(), frame:GetBottom()
@@ -287,6 +289,8 @@ function Mode:ApplyBindings()
     local nav = self:GetNavigationKeys()
     local context = self:GetContext(self.activeContext)
     local direct = context and context.directConfirm
+    if direct and context.isDirectConfirm then direct = context.isDirectConfirm(self.currentFrame) end
+    local confirmClick = context and context.getConfirmClick and context.getConfirmClick(self.currentFrame) or "LeftButton"
     local target = self.currentFrame and self.currentFrame.GetName and self.currentFrame:GetName()
     local secondary = direct and context.inventory and nav.use or nil
     local directions = context and context.directionTargets or {}
@@ -299,7 +303,7 @@ function Mode:ApplyBindings()
         { key = nav.down, action = "DOWN", target = directions.DOWN },
         { key = nav.left, action = "LEFT", target = directions.LEFT },
         { key = nav.right, action = "RIGHT", target = directions.RIGHT },
-        { key = nav.confirm, action = "CONFIRM", target = direct and target or nil, click = "LeftButton", skip = direct and not target },
+        { key = nav.confirm, action = "CONFIRM", target = direct and target or nil, click = confirmClick, skip = direct and not target },
         { key = secondary, target = target, click = "RightButton", skip = not target },
         { key = context and context.onOptions and nav.options, action = "OPTIONS" },
         { key = nav.cancelFace, action = "CANCEL" },
@@ -313,7 +317,7 @@ function Mode:ApplyBindings()
         local key = jumpKeys[index]
         if GetBindingAction(key, true) == "JUMP" then
             table.insert(bindingMap, 6, { key = key, action = "CONFIRM", target = direct and target or nil,
-                click = "LeftButton", skip = direct and not target })
+                click = confirmClick, skip = direct and not target })
         end
     end
     local seen = {}
@@ -533,6 +537,8 @@ function Mode:Move(action)
 end
 
 function Mode:Confirm()
+    local context = self:GetContext(self.activeContext)
+    if context and context.onConfirm then return context.onConfirm(self, self.currentFrame) end
     if self.currentFrame and self.currentFrame.Click then
         self.currentFrame:Click("LeftButton")
     end

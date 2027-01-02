@@ -148,4 +148,6 @@ With a supported window open, use the configured first WoWX modifier plus D-pad 
 
 World interaction checks a nearby friendly mouseover first, then the selected target. `/wowx interactdiag` reports what the client exposes; a centered camera does not necessarily supply a mouseover on this client.
 
-The native spellbook uses its normal buttons and hover tooltips. Confirm activates the selected button; Options (Y on Xbox) picks up a selected non-passive spell for placement on an action bar.
+The native spellbook uses its normal buttons and hover tooltips. Confirm picks up a selected non-passive spell for placement on an action bar; other spellbook controls keep their normal action. The action bar does not receive focus when closing a window.
+
+Merchant navigation selects item entries and the page, tab and repair controls rather than individual cost icons. Confirm on a merchant item performs its normal right-click purchase action.
