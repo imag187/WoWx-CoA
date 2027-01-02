@@ -13,7 +13,9 @@ local function IsControllerMode()
 end
 
 local function ShouldBlockCamera()
-    return SpellIsTargeting() or  -- Placing AoE/reticle spell
+    local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+    return (onTaxi == true or onTaxi == 1) or (GPX.UIMode and GPX.UIMode.activeContext) or
+           SpellIsTargeting() or  -- Placing AoE/reticle spell
            GetCursorInfo() or      -- Holding item
            blockCamera             -- Temporary block (interact)
 end

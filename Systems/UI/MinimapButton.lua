@@ -158,6 +158,9 @@ function Button:ShowMenu()
         { text = "Run Setup Wizard", notCheckable = true, func = function() GPX:OpenSetupWizard("init") end },
         { text = layoutLabel, notCheckable = true, func = function() if bar then bar:Slash((bar:IsLocked() and "unlock") or "lock") end end },
         { text = buttonEditLabel, notCheckable = true, func = function() if bar then bar:Slash((bar:IsButtonLockEnabled() and "buttonunlock") or "buttonlock") end end },
+        { text = "Toggle Damage Meter", notCheckable = true, func = function() if GPX.DamageMeter then GPX.DamageMeter:Toggle() end end },
+        { text = "Damage / Healing", notCheckable = true, func = function() if GPX.DamageMeter then GPX.DamageMeter:ToggleMode() end end },
+        { text = "Reset Meter Totals", notCheckable = true, func = function() if GPX.DamageMeter then GPX.DamageMeter:Reset() end end },
         { text = "Toggle XP/Rep Bar", notCheckable = true, func = function() if bar then bar:Slash("progress") end end },
         { text = "Layout Edit uses chrome drag + Edit sizing", notCheckable = true, disabled = true },
     }

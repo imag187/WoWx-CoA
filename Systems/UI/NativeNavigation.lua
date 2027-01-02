@@ -10,6 +10,10 @@ local specs = {
     {"videooptions", "Video Options", "VideoOptionsFrame"},
     {"keybindings", "Key Bindings", "KeyBindingFrame"},
     {"nativespellbook", "Spellbook", "SpellBookFrame"},
+    {"dungeonfinder", "Dungeon Finder", "LFDParentFrame"},
+    {"dungeonready", "Dungeon Ready", "LFDDungeonReadyPopup"},
+    {"dungeonrole", "Dungeon Roles", "LFDRoleCheckPopup"},
+    {"dropdown", "Choose an Option", "DropDownList1"},
 }
 local function usable()
     return GPX.db and GPX.db.enabled and GPX:IsControllerEnabled()
@@ -32,6 +36,14 @@ end
 local function merchantAllowed(name)
     return merchantItem(name) or merchantControls[name] == true
 end
+local modal = {dungeonready=true, dungeonrole=true, dropdown=true}
+local function allowed(id, name)
+    if id == "merchant" then return merchantAllowed(name) end
+    if id == "dungeonready" then return name == "LFDDungeonReadyDialogEnterDungeonButton" or name == "LFDDungeonReadyDialogLeaveQueueButton" end
+    if id == "dungeonrole" then return name:match("^LFDRoleCheckPopupRoleButton") or name == "LFDRoleCheckPopupAcceptButton" or name == "LFDRoleCheckPopupDeclineButton" end
+    if id == "dropdown" then return name:match("^DropDownList1Button%d+$") end
+    return true
+end
 local function collect(root, id)
     local result, seen = {}, {}
     local function walk(frame, depth)
@@ -42,7 +54,7 @@ local function collect(root, id)
         local enabled = not frame.IsEnabled or frame:IsEnabled()
         if (kind == "Button" or kind == "CheckButton") and name and _G[name] == frame
             and enabled and enabled ~= 0 and frame.GetCenter
-            and (id ~= "merchant" or merchantAllowed(name)) then
+            and allowed(id, name) then
             local x,y = frame:GetCenter()
             if x and y then result[#result + 1] = frame end
         end
@@ -84,7 +96,7 @@ end
 for _, spec in ipairs(specs) do
     local id, title, rootName = spec[1], spec[2], spec[3]
     Mode:RegisterContext(id, {
-        label=title, directConfirm=true, findNext=nearest,
+        label=title, directConfirm=true, findNext=nearest, allowWindowSwitch=not modal[id],
         getFocusFrame=id == "merchant" and function(frame)
             local name = frame and frame.GetName and frame:GetName()
             if merchantItem(name) and frame.GetParent then
@@ -127,6 +139,19 @@ for _, spec in ipairs(specs) do
         isAvailable=function() return usable() and visible(_G[rootName]) and #collect(_G[rootName], id) > 0 end,
         getItems=function() return collect(_G[rootName], id) end,
         onCancel=function(navigator)
+            if modal[id] then
+                -- Never silently decline a queue or dismiss a menu on B.
+                if id == "dropdown" then
+                    if CloseDropDownMenus then CloseDropDownMenus() end
+                    if navigator.activeContext == id then navigator:Exit() end
+                else
+                    local decline = id == "dungeonready" and "LFDDungeonReadyDialogLeaveQueueButton" or "LFDRoleCheckPopupDeclineButton"
+                    for index, button in ipairs(collect(_G[rootName], id)) do
+                        if button.GetName and button:GetName() == decline then navigator:SetFocus(index); break end
+                    end
+                end
+                return
+            end
             local root = _G[rootName]
             if root and HideUIPanel then HideUIPanel(root) elseif root then root:Hide() end
             if navigator.activeContext == id then navigator:Exit() end
@@ -137,7 +162,7 @@ end
 -- after their event handlers have updated the children and current tab.
 local watcher = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_ENTERING_WORLD", "ADDON_LOADED", "MERCHANT_SHOW", "TRAINER_SHOW",
-    "TRADE_SKILL_SHOW", "AUCTION_HOUSE_SHOW", "PLAYER_REGEN_ENABLED"}) do watcher:RegisterEvent(event) end
+    "TRADE_SKILL_SHOW", "AUCTION_HOUSE_SHOW", "PLAYER_REGEN_ENABLED", "LFG_PROPOSAL_UPDATE", "LFG_PROPOSAL_SUCCEEDED", "LFG_PROPOSAL_FAILED", "LFG_ROLE_CHECK_HIDE"}) do watcher:RegisterEvent(event) end
 local function attach()
     for _, spec in ipairs(specs) do
         local root = _G[spec[3]]
@@ -147,7 +172,9 @@ local function attach()
             root:HookScript("OnShow", function() watcher.pending = id; watcher:Show() end)
             root:HookScript("OnHide", function()
                 if Mode.activeContext == id and usable() then
-                    Mode:SwitchWindow(1)
+                    local previous = watcher.previous and watcher.previous[id]
+                    if modal[id] and previous and Mode:IsContextAvailable(previous) then Mode:Enter(previous)
+                    else Mode:SwitchWindow(1) end
                     if Mode.activeContext == id then Mode:Exit() end
                 end
             end)
@@ -163,8 +190,17 @@ end)
 watcher:SetScript("OnUpdate", function(self)
     self:Hide(); attach()
     local id = self.pending; self.pending = nil
-    if id and usable() and Mode.activeContext ~= "itemoptions" and Mode.activeContext ~= "splitstack"
-        and Mode:IsContextAvailable(id) then Mode:Enter(id) end
+    local active = Mode.activeContext
+    if active and modal[active] and not Mode:IsContextAvailable(active) then
+        local previous = self.previous and self.previous[active]
+        if previous and Mode:IsContextAvailable(previous) then Mode:Enter(previous) else Mode:Exit() end
+    end
+    if id and usable() and (modal[id] or (Mode.activeContext ~= "itemoptions" and Mode.activeContext ~= "splitstack"))
+        and Mode:IsContextAvailable(id) then
+        self.previous = self.previous or {}
+        if modal[id] and Mode.activeContext ~= id then self.previous[id] = Mode.activeContext end
+        Mode:Enter(id)
+    end
 end)
 watcher:Hide()
 attach()

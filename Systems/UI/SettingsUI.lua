@@ -1445,6 +1445,7 @@ function UI:CreateFrame()
         { key = "recal", label = "Recalibrate", click = function() GPX:OpenSetupWizard("recal") end },
         { key = "reload", label = "Reapply Binds", click = function() GPX:ClearBindings() GPX:ApplyBindings() UI:Refresh() end },
         { key = "toggleMinimap", label = "Minimap Button", click = function() if GPX.MinimapButton then GPX.MinimapButton:Toggle() end UI:Refresh() end },
+        { key = "toggleMeter", label = "Damage Meter", option = true, click = function() if GPX.DamageMeter then GPX.DamageMeter:Toggle() end UI:Refresh() end },
         { key = "toggleInteract", label = "World Interact", option = true, click = function() if GPX.InteractPrompt then GPX.InteractPrompt:Toggle() end UI:Refresh() end },
     }
 
@@ -1916,6 +1917,9 @@ function UI:RefreshUtilityButtons()
         end
         if self.frame.barOptions.togglePet then
             self.frame.barOptions.togglePet:SetText((cfg.showPetBar ~= false) and "Pet Bar: On" or "Pet Bar: Off")
+        end
+        if self.frame.barOptions.toggleMeter then
+            self.frame.barOptions.toggleMeter:SetText(GPX.DamageMeter and GPX.DamageMeter:IsEnabled() and "Damage Meter: On" or "Damage Meter: Off")
         end
         if self.frame.barOptions.toggleInteract then
             self.frame.barOptions.toggleInteract:SetText((cfg.showInteractPrompt ~= false) and "World Interact: On" or "World Interact: Off")

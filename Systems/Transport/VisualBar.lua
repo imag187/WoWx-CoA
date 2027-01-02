@@ -164,6 +164,7 @@ local function getLayoutProfileSnapshot()
         playerFramePosition = GPX:DeepCopy((GPX.db and GPX.db.ui and GPX.db.ui.unitFrames and GPX.db.ui.unitFrames.position)
             or { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 30, y = -220 }),
         unitFrames = GPX.UnitFrames and GPX.UnitFrames.GetLayoutSnapshot and GPX.UnitFrames:GetLayoutSnapshot() or nil,
+        damageMeter = GPX.DamageMeter and GPX.DamageMeter:GetLayoutSnapshot() or nil,
         utilityLayout = GPX.ActionButtons and GPX.ActionButtons.GetLayoutSnapshot and GPX.ActionButtons:GetLayoutSnapshot() or nil,
         minimapAngle = (GPX.db and GPX.db.ui and GPX.db.ui.minimapButton and GPX.db.ui.minimapButton.angle) or 210,
         layout = copyLayoutTable(config.layout),
@@ -261,6 +262,7 @@ function Bar:ApplyLayoutProfile(profileName)
     elseif snapshot.playerFramePosition and GPX.UnitFrames and GPX.UnitFrames.SetPosition then
         GPX.UnitFrames:SetPosition(snapshot.playerFramePosition)
     end
+    if snapshot.damageMeter and GPX.DamageMeter then GPX.DamageMeter:ApplyLayoutSnapshot(snapshot.damageMeter) end
     if snapshot.utilityLayout and GPX.ActionButtons and GPX.ActionButtons.ApplyLayoutSnapshot then
         GPX.ActionButtons:ApplyLayoutSnapshot(snapshot.utilityLayout)
     end

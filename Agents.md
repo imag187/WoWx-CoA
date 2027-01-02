@@ -2,6 +2,12 @@
 
 For this project's future-work list see `AGENDA.md`; for the cross-project agenda see `../PROJECT_AGENDA.md` in the shared workspace when available. Future chats should check the current user priority before starting work.
 
+## Latest CoA work: meter, class defaults and LFG (in-game verification needed)
+
+A new WoWX DamageMeter tracks session group/raid damage and effective healing from the 3.3.5 combat log, attributes known pets to owners and uses client class colors. General/minimap toggle; title/minimap switches mode; `/wowx meter reset`; Layout Edit drags its background; layout profile snapshots include meter settings. It is intentionally not a full Recount replacement: no fight history, breakdown or sync. User prefers WoWX styling and will leave old Recount disabled. Validate combat log, pet credit and class colors on CoA.
+
+Player resources now default to WoWX (including Sun Cleric and Templar); existing explicit choices remain. If no active class profile exists, create/select the detected class at login. Flight paths suppress movement mouselook. NativeNavigation now includes LFDParentFrame, role check, proposal and dropdowns with explicit confirm, no automatic acceptance; test queue/role dialogs and combat behavior.
+
 ## Controller navigation work in progress
 
 The CoA navigator cycles supported open windows with configured modifier 1 plus D-pad left/right; item option and split dialogs retain focus. NativeNavigation.lua discovers named visible buttons in native merchant, trainer, profession, auction, native spellbook and game/options panels. Spellbook focus invokes native hover tooltips; confirm picks up a selected non-passive spell for mouse placement on the bar. The pager is excluded from normal window cycling; explicit Settings focus remains available. Merchant navigation uses item buttons and known controls, excludes currency icons, and binds confirm on an item to the native right-click purchase. Custom vendor frames need in-game verification. Text fields, sliders, popups and addon-specific controls are not complete; verify in CoA. InteractPrompt checks nearby friendly mouseover then target and `/wowx interactdiag` reports client state. Mouseover while mouselooking and cursor recentering are unverified; modern ConsolePort APIs are not evidence they exist in CoA.

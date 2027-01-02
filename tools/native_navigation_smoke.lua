@@ -44,6 +44,14 @@ function PickupSpell(id,book) _G.picked=id;_G.book=book end
 function CursorHasItem() return false end
 function IsPassiveSpell() return false end
 function mode:GetNavigationKeys() return {confirm='SPACE',face={optionsLabel='Y',cancelLabel='B'}} end
+LFDParentFrame=CreateFrame('Frame','LFDParentFrame');LFDParentFrame:Hide()
+local queue=CreateFrame('Button','LFDQueueFrameFindGroupButton',LFDParentFrame);queue.x=10;queue.y=20
+LFDDungeonReadyPopup=CreateFrame('Frame','LFDDungeonReadyPopup');LFDDungeonReadyPopup:Hide()
+local enter=CreateFrame('Button','LFDDungeonReadyDialogEnterDungeonButton',LFDDungeonReadyPopup);enter.x=10;enter.y=10
+local leave=CreateFrame('Button','LFDDungeonReadyDialogLeaveQueueButton',LFDDungeonReadyPopup);leave.x=50;leave.y=10
+local readyclose=CreateFrame('Button','LFDDungeonReadyDialogCloseButton',LFDDungeonReadyPopup);readyclose.x=100;readyclose.y=20
+DropDownList1=CreateFrame('Frame','DropDownList1');DropDownList1:Hide()
+local choice=CreateFrame('Button','DropDownList1Button1',DropDownList1);choice.x=10;choice.y=10
 dofile((os.getenv('WOWX_NAV_TEST_ROOT') or '.')..'/Systems/UI/NativeNavigation.lua')
 MerchantFrame:Show()
 local watcher
@@ -61,4 +69,11 @@ assert(not contexts.nativespellbook.isDirectConfirm(SpellButton1))
 contexts.nativespellbook.onConfirm(mode,SpellButton1);assert(picked==11 and book=='spell')
 contexts.nativespellbook.onBlur(mode,SpellButton1);assert(not hovered)
 SpellBookFrame:Hide();assert(mode.activeContext=='bags')
-print('Native merchant and spellbook focus, tooltip, pickup, spatial navigation and close: PASS')
+LFDParentFrame:Show();watcher.scripts.OnUpdate(watcher);assert(mode.activeContext=='dungeonfinder')
+LFDDungeonReadyPopup:Show();watcher.scripts.OnUpdate(watcher)
+assert(mode.activeContext=='dungeonready' and contexts.dungeonready.allowWindowSwitch==false)
+local ready=contexts.dungeonready.getItems();assert(#ready==2 and ready[1]==enter and ready[2]==leave)
+LFDDungeonReadyPopup:Hide();assert(mode.activeContext=='dungeonfinder')
+DropDownList1:Show();watcher.scripts.OnUpdate(watcher);assert(mode.activeContext=='dropdown' and contexts.dropdown.getItems()[1]==choice)
+DropDownList1:Hide();assert(mode.activeContext=='dungeonfinder')
+print('Native merchant, spellbook and dungeon navigation, queue popup and dropdown: PASS')

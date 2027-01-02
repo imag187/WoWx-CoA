@@ -18,6 +18,8 @@ local unit={position=77,enabled=true}
 GamePadX.UnitFrames={GetLayoutSnapshot=function() return {player={position=unit.position}} end,ApplyLayoutSnapshot=function(_,s) unit.position=s.player.position end}
 local bag={position=42}
 GamePadX.ActionButtons={GetLayoutSnapshot=function() return {position=bag.position} end,ApplyLayoutSnapshot=function(_,s) bag.position=s.position end}
+local meter={position=345,enabled=true}
+GamePadX.DamageMeter={GetLayoutSnapshot=function() return {position=meter.position,enabled=meter.enabled} end,ApplyLayoutSnapshot=function(_,v) meter.position=v.position; meter.enabled=v.enabled end}
 local mapUpdates=0
 GamePadX.MinimapButton={UpdatePosition=function() mapUpdates=mapUpdates+1 end}
 dofile('Systems/Transport/VisualBar.lua')
@@ -31,10 +33,11 @@ cfg.petPoint={anchor='BOTTOM',relativePoint='BOTTOM',x=41,y=42}; cfg.vehiclePoin
 bar:SaveLayoutProfile('test')
 local cfg=GamePadX.db.ui.visualBar
 cfg.point.x=100; cfg.progressPoint.x=101; cfg.stancePoint.x=102; cfg.petPoint={x=601}; cfg.vehiclePoint={x=602}; cfg.scale=1.8; cfg.stanceScale=2
-unit.position=10; bag.position=11; GamePadX.db.ui.minimapButton.angle=12
+unit.position=10; bag.position=11; meter.position=20; meter.enabled=false; GamePadX.db.ui.minimapButton.angle=12
 assert(bar:ApplyLayoutProfile('test'))
 assert(cfg.point.x==15 and cfg.progressPoint.x==25 and cfg.stancePoint.x==35 and cfg.scale==1.2 and cfg.stanceScale==nil)
 assert(cfg.petPoint.x==41 and cfg.vehiclePoint.x==51)
+assert(meter.position==345 and meter.enabled)
 assert(unit.position==77 and unit.enabled and bag.position==42 and GamePadX.db.ui.minimapButton.angle==75 and mapUpdates==1)
 assert(calls.ApplyStoredPosition==1 and calls.ApplyStoredProgressPosition==1 and calls.ApplyStoredBagPosition==1 and calls.UpdateAll==1)
 fighting=true; cfg.point.x=999

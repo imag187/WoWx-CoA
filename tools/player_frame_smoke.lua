@@ -1,4 +1,6 @@
+local allFrames={}
 local methods={}
+function methods:RegisterEvent(e) self.events[e]=true end
 function methods:CreateFontString() return CreateFrame("FontString",nil,self) end
 function methods:CreateTexture() return CreateFrame("Texture",nil,self) end
 function methods:SetScript(k,v) self.scripts[k]=v end
@@ -20,7 +22,7 @@ function methods:ClearAllPoints() self.lastPoint=nil end
 function methods:StartMoving() self.started=true end
 function methods:StopMovingOrSizing() self.stopped=true end
 local meta={__index=function(_,key) if key=="cast" or key=="timerElapsed" or key=="statusAuras" or key=="statusGUID" or key=="statusSequence" then return nil end return methods[key] or function() end end}
-function CreateFrame(kind,name,parent) local frame=setmetatable({scripts={},name=name,parent=parent,shown=true},meta); if name then _G[name]=frame end; return frame end
+function CreateFrame(kind,name,parent) local frame=setmetatable({scripts={},events={},name=name,parent=parent,shown=true},meta); if name then _G[name]=frame end; allFrames[#allFrames+1]=frame; return frame end
 UIParent=CreateFrame("Frame"); PlayerFrame=CreateFrame("Frame")
 GamePadX={db={enabled=true,ui={}},VisualBar={IsLocked=function() return true end}}
 function GamePadX:Print() end
@@ -232,9 +234,7 @@ end
 CoAResourceOrb=CreateFrame('Frame','CoAResourceOrb',UIParent)
 CoAResourceOrb.HookScript=function(self,event,fn) self.scripts[event]=fn end
 local otherClientBar=CoAResourceSegmentBar
-assert(module:SetEnabled(true) and module:GetResourceDisplayMode('SUNCLERIC')=='client')
-assert(CoAResourceOrb:IsShown() and module.frame.resourceRows[1].label.text=='')
-assert(module:SetResourceDisplayMode('SUNCLERIC','wowx'))
+assert(module:SetEnabled(true) and module:GetResourceDisplayMode('SUNCLERIC')=='wowx')
 assert(not CoAResourceOrb:IsShown() and module.frame.resourceRows[1].label.text=='Solar Power')
 assert(module.frame.levelBadge.lastPoint[5]==-9, 'player badge remains in its original position')
 assert(module.frame.resourceRows[1].bar.lastPoint[5]==-12, 'solar row must begin below the level badge')
@@ -244,3 +244,18 @@ assert(module:SetResourceDisplayMode('SUNCLERIC','client') and CoAResourceOrb:Is
 assert(module:SetResourceDisplayMode('SUNCLERIC','wowx'))
 assert(module:SetEnabled(false) and CoAResourceOrb:IsShown())
 print('Sun Cleric stack resource and client artwork switch and restore: PASS')
+
+local events
+for _,f in ipairs(allFrames) do if f.events.PLAYER_LOGIN then events=f end end
+assert(events)
+local selected
+function GamePadX:GetActiveClassProfileId() return selected end
+function GamePadX:SetActiveClassProfileId(id) selected=id end
+GamePadX.SettingsUI={EnsureDetectedResourceProfile=function() return 'REAPER' end}
+local refresh=module.RefreshVisibility;module.RefreshVisibility=function() end
+events.scripts.OnEvent(events,'PLAYER_LOGIN');assert(selected=='REAPER')
+selected='CUSTOM';events.scripts.OnEvent(events,'PLAYER_ENTERING_WORLD');assert(selected=='CUSTOM')
+module.RefreshVisibility=refresh
+module:GetConfig().nativeOathChain=nil;assert(not module:IsNativeOathChainEnabled())
+module:GetConfig().nativeOathChain=true;assert(module:IsNativeOathChainEnabled())
+print('Detected class auto selection preserves manual choice and native artwork opt-in: PASS')

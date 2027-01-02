@@ -1837,6 +1837,8 @@ function GPX:NormalizeBindingModeConsistency()
 end
 
 function GPX:ShouldUseControllerMouseLook()
+    local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+    if onTaxi == true or onTaxi == 1 then return false end
     local cfg = self:GetControllerConfig()
     if not cfg.autoMouseLookOnMove then
         return false
@@ -2049,6 +2051,12 @@ do
         end
 
         pollTimer = 0
+        local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+        if onTaxi == true or onTaxi == 1 then
+            GPX:SetControllerMovementState(false)
+            wasMoving = false
+            return
+        end
         local speed = GetUnitSpeed and GetUnitSpeed("player") or 0
         local isMoving = speed > speedThreshold
         local cfg = GPX:GetControllerConfig()
@@ -4177,7 +4185,11 @@ function GPX:Slash(msg)
     local cmd, rest = msg:match("^(%S+)%s*(.*)")
     cmd = (cmd or ""):lower()
 
-    if cmd == "interactdiag" then
+    if cmd == "meter" then
+        if self.DamageMeter then
+            if rest == "reset" then self.DamageMeter:Reset() elseif rest == "mode" then self.DamageMeter:ToggleMode() else self.DamageMeter:Toggle() end
+        end
+    elseif cmd == "interactdiag" then
         if self.InteractPrompt then self.InteractPrompt:Diagnostic() else self:Print("Interaction prompt is not loaded.") end
     elseif cmd == "map" then
         if self.DiscoveryMap then self.DiscoveryMap:Slash(rest) else self:Print("Map discoveries require a client restart.") end
@@ -4187,12 +4199,14 @@ function GPX:Slash(msg)
         self.db.characterOptIn = true
         self.db.enabled = true
         self:ApplyBindings()
+        if self.DamageMeter then self.DamageMeter:Refresh() end
         if self.UnitFrames then self.UnitFrames:RefreshVisibility() end
 
     elseif cmd == "disable" then
         self.db.characterOptIn = false
         self.db.enabled = false
         self:ClearBindings()
+        if self.DamageMeter then self.DamageMeter:Refresh() end
         if self.UnitFrames then self.UnitFrames:RefreshVisibility() end
 
     elseif cmd == "toggle" then

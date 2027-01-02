@@ -151,3 +151,10 @@ World interaction checks a nearby friendly mouseover first, then the selected ta
 The native spellbook uses its normal buttons and hover tooltips. Confirm picks up a selected non-passive spell for placement on an action bar; other spellbook controls keep their normal action. The action bar does not receive focus when closing a window.
 
 Merchant navigation selects item entries and the page, tab and repair controls rather than individual cost icons. Confirm on a merchant item performs its normal right-click purchase action.
+
+
+### WoWX damage meter and dungeon finder
+
+Enable Damage Meter in General or the minimap menu. It tracks session damage and effective healing for the player and current party or raid, including their pets, while enabled. Click the title or use the minimap menu to switch totals; `/wowx meter reset` clears them. Unlock Layout Edit and drag the meter's background to move it, then save a WoWX layout profile to carry its visibility, mode, and position to other characters on the same account. This first version does not provide per-fight histories or spell breakdowns.
+
+Dungeon Finder, its role check and ready popup have controller navigation; queue actions require an explicit confirm. Movement-based mouselook is suppressed on taxi flights. These features need in-client validation, especially on CoA's customized LFG UI.

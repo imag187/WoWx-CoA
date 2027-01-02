@@ -229,7 +229,7 @@ function UnitFrames:GetResourceDisplayMode(classToken)
     local choices = self:GetConfig().resourceDisplayModes
     local selected=choices and choices[classToken]
     if selected=="client" or selected=="wowx" then return selected end
-    return classToken=="SUNCLERIC" and "client" or "wowx"
+    return "wowx"
 end
 function UnitFrames:SetResourceDisplayMode(classToken, mode)
     if inCombat() then GPX:Print("Change resource display after combat."); return false end
@@ -265,7 +265,7 @@ function UnitFrames:HasReaperSoulResource(profile)
     end
     return false
 end
-function UnitFrames:IsNativeOathChainEnabled() return self:GetConfig().nativeOathChain ~= false end
+function UnitFrames:IsNativeOathChainEnabled() return self:GetConfig().nativeOathChain == true end
 function UnitFrames:SetNativeOathChainEnabled(enabled)
     if inCombat() then GPX:Print("Change Oath Chain placement after combat."); return false end
     self:GetConfig().nativeOathChain = enabled and true or false
@@ -723,6 +723,10 @@ for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_E
 pcall(events.RegisterEvent,events,"SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        if GPX.db and not GPX:GetActiveClassProfileId() and GPX.SettingsUI and GPX.SettingsUI.EnsureDetectedResourceProfile then
+            local detected = GPX.SettingsUI:EnsureDetectedResourceProfile(true)
+            if detected then GPX:SetActiveClassProfileId(detected) end
+        end
         UnitFrames:RefreshVisibility()
     elseif unit == "player" or event == "SPELLS_CHANGED" or event == "PLAYER_LEVEL_UP" or event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" or event == "RAID_TARGET_UPDATE" then
         if (event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED") and UnitFrames.frame then

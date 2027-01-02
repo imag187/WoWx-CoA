@@ -25,6 +25,7 @@ Systems\Bags\ActionButtons.lua
 Systems\UI\WorldNavigation.lua
 Systems\UI\InteractPrompt.lua
 Systems\UI\NativeNavigation.lua
+Systems\Meter\DamageMeter.lua
 Systems\SpellGrid\SpellbookUI.lua
 Systems\SpellGrid\SpellRing.lua
 Systems\Cues\DispelPrompt.lua

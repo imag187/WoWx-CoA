@@ -45,7 +45,7 @@ end
 dofile("Systems/UI/SettingsUI.lua")
 local ui=GamePadX.SettingsUI
 ui:CreateFrame()
-local actionKeys={'toggleMode','lockBar','buttonEdit','resetBar','toggleProgress','togglePet','layoutProfiles','spellbook','focusBar','menuNav','init','recal','reload','toggleMinimap','toggleInteract'}
+local actionKeys={'toggleMode','lockBar','buttonEdit','resetBar','toggleProgress','togglePet','layoutProfiles','spellbook','focusBar','menuNav','init','recal','reload','toggleMinimap','toggleMeter','toggleInteract'}
 for i,key in ipairs(actionKeys) do
  local button=ui.frame.buttons[key]
  assert(button and button.width==154 and button.height==30)
@@ -53,6 +53,7 @@ for i,key in ipairs(actionKeys) do
 end
 assert(ui.frame.barOptions.toggleProgress==ui.frame.buttons.toggleProgress)
 assert(ui.frame.barOptions.togglePet==ui.frame.buttons.togglePet)
+assert(ui.frame.barOptions.toggleMeter==ui.frame.buttons.toggleMeter)
 assert(ui.frame.barOptions.toggleInteract==ui.frame.buttons.toggleInteract)
 print('General actions use one aligned grid: PASS')
 local scroll = ui.frame.classesScroll

@@ -32,7 +32,7 @@ function Mode:Create()
     end
 
     self.contexts = {}
-    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "gamemenu", "gameoptions", "videooptions", "keybindings", "nativespellbook", "settings", "spellbook", "menu" }
+    self.windowOrder = { "bags", "bank", "quest", "merchant", "trainer", "profession", "auction", "dungeonfinder", "gamemenu", "gameoptions", "videooptions", "keybindings", "nativespellbook", "settings", "spellbook", "menu" }
     self.owner = CreateFrame("Frame", "WoWXUIModeOwner", UIParent, "SecureHandlerStateTemplate")
     -- Release temporary navigation overrides inside the secure environment as
     -- combat starts, before insecure code can change bindings.
